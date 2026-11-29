@@ -6,8 +6,8 @@ export default function manifest(): MetadataRoute.Manifest {
     short_name: "CYNKO",
     description:
       "Plataforma Integral de Gestión, Entretenimiento, Gastronomía y Asistencia para Locales",
-    id: "/",
-    start_url: "/",
+    id: "/app",
+    start_url: "/app",
     scope: "/",
     display: "standalone",
     orientation: "any",

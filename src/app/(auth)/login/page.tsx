@@ -655,14 +655,20 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Link directo para clientes comensales */}
-        <div className="mt-5 text-center">
+        {/* Links directos para clientes */}
+        <div className="mt-5 flex flex-col sm:flex-row items-center justify-center gap-2">
           <a
-            href="/guest"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-purple-950/40 hover:bg-purple-900/50 border border-purple-800/50 text-purple-300 hover:text-white text-xs font-bold transition-all shadow-lg"
+            href="/app"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500/20 to-fuchsia-600/20 hover:from-amber-500/30 hover:to-fuchsia-600/30 border border-amber-400/40 text-amber-200 hover:text-white text-xs font-black transition-all shadow-lg"
+          >
+            <span>📱 Abrir CYNKO Super App &rarr;</span>
+          </a>
+          <a
+            href="/guest?connect=1"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-purple-950/40 hover:bg-purple-900/50 border border-purple-800/50 text-purple-300 hover:text-white text-xs font-bold transition-all shadow-lg"
           >
             <QrCode className="w-4 h-4 text-purple-400" />
-            <span>¿Eres cliente en una mesa? Entrar a pedir canciones &rarr;</span>
+            <span>Mesa en Local (QR)</span>
           </a>
         </div>
 

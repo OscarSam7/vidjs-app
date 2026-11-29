@@ -968,18 +968,119 @@ export default function ClientSuperApp() {
           <div className="space-y-6">
             {/* Hero Rápido de la Super App + Buscador Global */}
             <div className="rounded-3xl bg-gradient-to-br from-fuchsia-950/60 via-zinc-900 to-amber-950/40 border border-white/10 p-5 sm:p-6 shadow-2xl relative overflow-hidden">
-              <div className="max-w-2xl space-y-3 relative z-10">
+              <div className="max-w-3xl space-y-3.5 relative z-10">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-300 text-[10px] font-black uppercase tracking-wider">
                   <Flame className="w-3.5 h-3.5" />
                   <span>Tu noche en una sola app</span>
                 </span>
                 <h1 className="text-2xl sm:text-3xl font-black text-white leading-tight">
-                  Locales, Eventos, Entradas, Cabina DJ y Puntos VIP
+                  Locales, Eventos, Entradas, Cabinas DJ y Puntos VIP
                 </h1>
                 <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
                   Explora bares, discotecas y locales CYNKO, reserva mesas o camarotes VIP, compra entradas, mezcla en tu{" "}
                   <strong className="text-amber-300">Cabina DJ (Bandeja A &amp; B)</strong> y acumula puntos.
                 </p>
+
+                {/* 5 Pilares Principales: Locales, Eventos, Entradas, Cabinas DJ y Puntos VIP */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExploreCategory("LOCALES");
+                      const el = document.getElementById("section-locales");
+                      el?.scrollIntoView({ behavior: "smooth" });
+                    }}
+                    className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-left flex items-center gap-2.5 cursor-pointer ${
+                      exploreCategory === "LOCALES"
+                        ? "bg-purple-600/30 border-purple-400 text-white shadow-lg shadow-purple-950/40"
+                        : "bg-zinc-950/70 hover:bg-zinc-900 border-white/10 text-zinc-300 hover:text-white"
+                    }`}
+                  >
+                    <div className="w-8 h-8 rounded-xl bg-purple-500/20 border border-purple-400/40 flex items-center justify-center text-purple-300 shrink-0">
+                      <Store className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-black block truncate">Locales</span>
+                      <span className="text-[9px] text-zinc-400 block truncate">Bares &amp; Discos</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExploreCategory("EVENTOS");
+                      const el = document.getElementById("section-eventos");
+                      el?.scrollIntoView({ behavior: "smooth" });
+                    }}
+                    className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-left flex items-center gap-2.5 cursor-pointer ${
+                      exploreCategory === "EVENTOS"
+                        ? "bg-fuchsia-600/30 border-fuchsia-400 text-white shadow-lg shadow-fuchsia-950/40"
+                        : "bg-zinc-950/70 hover:bg-zinc-900 border-white/10 text-zinc-300 hover:text-white"
+                    }`}
+                  >
+                    <div className="w-8 h-8 rounded-xl bg-fuchsia-500/20 border border-fuchsia-400/40 flex items-center justify-center text-fuchsia-300 shrink-0">
+                      <Sparkles className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-black block truncate">Eventos</span>
+                      <span className="text-[9px] text-zinc-400 block truncate">Fiestas en vivo</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExploreCategory("EVENTOS");
+                      const el = document.getElementById("section-eventos");
+                      el?.scrollIntoView({ behavior: "smooth" });
+                    }}
+                    className="p-2.5 sm:p-3 rounded-2xl border transition-all text-left flex items-center gap-2.5 cursor-pointer bg-zinc-950/70 hover:bg-zinc-900 border-white/10 text-zinc-300 hover:text-white"
+                  >
+                    <div className="w-8 h-8 rounded-xl bg-pink-500/20 border border-pink-400/40 flex items-center justify-center text-pink-300 shrink-0">
+                      <Ticket className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-black block truncate">Entradas</span>
+                      <span className="text-[9px] text-zinc-400 block truncate">Pases con QR</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("dj")}
+                    className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-left flex items-center gap-2.5 cursor-pointer ${
+                      activeTab === "dj"
+                        ? "bg-amber-500/30 border-amber-400 text-white shadow-lg shadow-amber-950/40"
+                        : "bg-zinc-950/70 hover:bg-zinc-900 border-white/10 text-zinc-300 hover:text-white"
+                    }`}
+                  >
+                    <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0">
+                      <Headphones className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-black block truncate">Cabinas DJ</span>
+                      <span className="text-[9px] text-zinc-400 block truncate">Bandeja A &amp; B</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("club")}
+                    className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-left flex items-center gap-2.5 cursor-pointer ${
+                      activeTab === "club"
+                        ? "bg-amber-400/30 border-amber-300 text-white shadow-lg shadow-amber-950/40"
+                        : "bg-zinc-950/70 hover:bg-zinc-900 border-white/10 text-zinc-300 hover:text-white"
+                    }`}
+                  >
+                    <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-amber-500/20 to-yellow-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0">
+                      <Crown className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-[11px] font-black block truncate">Puntos VIP</span>
+                      <span className="text-[9px] text-amber-300/80 block truncate">CYNKO Club</span>
+                    </div>
+                  </button>
+                </div>
 
                 {/* Buscador unificado de Locales, Eventos y Categorías */}
                 <div className="relative pt-1">
@@ -1021,7 +1122,7 @@ export default function ClientSuperApp() {
                     <span>Abrir Cabina DJ (A &amp; B)</span>
                   </button>
                   <Link
-                    href="/guest"
+                    href="/guest?connect=1"
                     className="px-4 py-2.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/15 text-white text-xs font-bold flex items-center gap-2"
                   >
                     <QrCode className="w-4 h-4 text-cyan-400" />
@@ -1205,7 +1306,7 @@ export default function ClientSuperApp() {
 
             {/* LOCALES EN CYNKO — RESERVAR MESAS Y CAMAROTES VIP */}
             {showVenuesSection && (
-              <section className="space-y-3">
+              <section id="section-locales" className="space-y-3 scroll-mt-20">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="text-sm font-black uppercase tracking-wider text-white flex items-center gap-2">
                     <Store className="w-4 h-4 text-cyan-400" />
@@ -1416,7 +1517,7 @@ export default function ClientSuperApp() {
 
             {/* EVENTOS Y FIESTAS (MODO CARRUSEL HORIZONTAL + PUBLICAR EVENTO PAGO) */}
             {showEventsSection && (
-              <section className="space-y-3">
+              <section id="section-eventos" className="space-y-3 scroll-mt-20">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-black uppercase tracking-wider text-white flex items-center gap-2">
                     <Ticket className="w-4 h-4 text-fuchsia-400" />
@@ -2005,7 +2106,7 @@ export default function ClientSuperApp() {
           </button>
 
           <Link
-            href="/guest"
+            href="/guest?connect=1"
             className="py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-black text-zinc-400 hover:text-cyan-300 transition-all"
           >
             <QrCode className="w-5 h-5" />

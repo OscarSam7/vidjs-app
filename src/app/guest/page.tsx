@@ -910,6 +910,26 @@ function GuestContent() {
     }
   };
 
+  // Si el cliente abre /guest sin sesión y sin QR específico, abrir la pantalla principal de la Super App (/app)
+  useEffect(() => {
+    if (!loadingSession && !session && typeof window !== "undefined") {
+      const search = window.location.search;
+      const params = new URLSearchParams(search);
+      const hasSpecificTarget =
+        params.has("token") ||
+        params.has("table") ||
+        params.has("code") ||
+        params.has("venue") ||
+        params.has("connect") ||
+        params.has("scan") ||
+        params.has("error");
+
+      if (!hasSpecificTarget) {
+        window.location.replace("/app");
+      }
+    }
+  }, [loadingSession, session]);
+
   const [dismissConnectScreen, setDismissConnectScreen] = useState(() => {
     if (typeof window !== "undefined") {
       try {
@@ -923,9 +943,8 @@ function GuestContent() {
     if (typeof window !== "undefined") {
       try {
         sessionStorage.setItem("vidjs_guest_dismiss_connect", "true");
-        if (window.location.search) {
-          window.history.replaceState(null, "", "/guest");
-        }
+        window.location.href = "/app";
+        return;
       } catch {}
     }
     setDismissConnectScreen(true);
