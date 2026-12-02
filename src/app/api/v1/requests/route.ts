@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
         ],
       },
       orderBy: { startsAt: "desc" },
-      select: { id: true, name: true, code: true, status: true, startsAt: true, settings: true },
+      select: { id: true, name: true, code: true, status: true, startsAt: true, settings: true, eventType: true },
     });
 
     if (activeVenueEvent && guestSession.eventId !== activeVenueEvent.id) {
@@ -136,7 +136,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // 4. Sanitizar textos de entrada del usuario
+    const sanitizedGuestName = data.guestName ? sanitizeText(data.guestName) : null;
+    const sanitizedCustomTitle = data.customTitle ? sanitizeText(data.customTitle) : null;
+    const sanitizedCustomArtist = data.customArtist ? sanitizeText(data.customArtist) : null;
+    const sanitizedNotes = data.notes ? sanitizeText(data.notes) : null;
+
     // 4.1 Validación de duración máxima en modo Auto-Play (Máximo 10 minutos / 600 segundos)
+    const isAutoPlay = Boolean(policy.autoPlayRequests === true);
     if (isAutoPlay) {
       if (data.songId) {
         const targetSong = await prisma.song.findUnique({
@@ -153,7 +160,7 @@ export async function POST(req: NextRequest) {
       }
 
       // Si es solicitud personalizada o enlace directo, revisar si menciona mixes de larga duración
-      const textToCheck = `${data.customTitle || ""} ${data.customArtist || ""} ${data.notes || ""}`.toLowerCase();
+      const textToCheck = `${sanitizedCustomTitle || ""} ${sanitizedCustomArtist || ""} ${sanitizedNotes || ""}`.toLowerCase();
       const longMixKeywords = ["1 hour", "2 hour", "3 hour", "full set", "extended set", "dj set 30", "dj set 60", "mix 30", "mix 60"];
       if (longMixKeywords.some((kw) => textToCheck.includes(kw))) {
         throw new AppError(
@@ -176,7 +183,6 @@ export async function POST(req: NextRequest) {
     // MODERACIÓN OBLIGATORIA: Por defecto, toda solicitud de cliente entra en "PENDING"
     // para que el DJ la modere. Solo si el DJ activó explícitamente "autoPlayRequests === true"
     // se procesa automáticamente a la cola o al aire.
-    const isAutoPlay = Boolean(policy.autoPlayRequests === true);
     let initialStatus: "PENDING" | "ACCEPTED" | "PLAYING" = "PENDING";
     let queueEntryStatus: "CURRENT" | "QUEUED" | null = null;
     let playedAt: Date | null = null;
@@ -340,7 +346,7 @@ export async function GET() {
         ],
       },
       orderBy: { startsAt: "desc" },
-      select: { id: true, name: true, code: true, status: true, startsAt: true, settings: true },
+      select: { id: true, name: true, code: true, status: true, startsAt: true, settings: true, eventType: true },
     });
 
     if (activeVenueEvent && guestSession.eventId !== activeVenueEvent.id) {
@@ -508,7 +514,7 @@ export async function GET() {
       const isPersonalParty = tSettings.isPersonalParty === true || evSettings.isPersonalParty === true;
       const lowerEvent = (guestSession.event?.name || "").toLowerCase();
       const lowerTenant = (guestSession.tenant?.name || "").toLowerCase();
-      const eventType = (guestSession.event?.eventType || "").toUpperCase();
+      const eventType = ((guestSession.event as any)?.eventType || "").toUpperCase();
       return (
         isPersonalParty ||
         eventType === "PRIVADO" ||
