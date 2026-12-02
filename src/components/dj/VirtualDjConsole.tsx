@@ -2511,9 +2511,8 @@ export default function VirtualDjConsole({
       sendPlayerCommand(iframeRefA.current, "pauseVideo");
     }
 
-    // Salvaguarda absoluta: Asegurar que si Deck B está sonando, continúe al aire sin pestañear
-    if (isPlayingBRef.current || isPlayingB) {
-      isPlayingBRef.current = true;
+    // Salvaguarda absoluta: Asegurar que si Deck B está sonando en vivo (ref real), continúe al aire sin pestañear
+    if (isPlayingBRef.current) {
       setIsPlayingB(true);
       if (iframeRefB.current) {
         sendPlayerCommand(iframeRefB.current, "playVideo");
@@ -2546,8 +2545,8 @@ export default function VirtualDjConsole({
     }
     hasPlaybackStartedARef.current = false;
 
-    // Determinamos si es seguro hacer autoPlay (no interrumpe Deck B que esté sonando)
-    const canAutoPlay = Boolean(autoPlay && !isPlayingBRef.current && !isPlayingB);
+    // Determinamos si es seguro hacer autoPlay usando la ref en tiempo real (evita estado obsoleto tras fin de pista)
+    const canAutoPlay = Boolean(autoPlay && !isPlayingBRef.current);
 
     if (directId) {
       activeVideoIdARef.current = directId;
@@ -2596,7 +2595,7 @@ export default function VirtualDjConsole({
           const resolvedId = data.data.results[0].id;
           activeVideoIdARef.current = resolvedId;
           setVideoIdA(resolvedId);
-          if (canAutoPlay && !isPlayingBRef.current && !isPlayingB) {
+          if (canAutoPlay && !isPlayingBRef.current) {
             setIsPlayingA(true);
           if (isPlayingB || isPlayingBRef.current) {
             isPlayingBRef.current = false;
@@ -2689,9 +2688,8 @@ export default function VirtualDjConsole({
       sendPlayerCommand(iframeRefB.current, "pauseVideo");
     }
 
-    // Salvaguarda absoluta: Asegurar que si Deck A está sonando, continúe al aire sin pestañear
-    if (isPlayingARef.current || isPlayingA) {
-      isPlayingARef.current = true;
+    // Salvaguarda absoluta: Asegurar que si Deck A está sonando en vivo (ref real), continúe al aire sin pestañear
+    if (isPlayingARef.current) {
       setIsPlayingA(true);
       if (iframeRefA.current) {
         sendPlayerCommand(iframeRefA.current, "playVideo");
@@ -2732,7 +2730,7 @@ export default function VirtualDjConsole({
     }
     hasPlaybackStartedBRef.current = false;
 
-    const canAutoPlay = Boolean(autoPlay && !isPlayingARef.current && !isPlayingA);
+    const canAutoPlay = Boolean(autoPlay && !isPlayingARef.current);
 
     if (directId) {
       activeVideoIdBRef.current = directId;
@@ -2781,7 +2779,7 @@ export default function VirtualDjConsole({
           const resolvedId = data.data.results[0].id;
           activeVideoIdBRef.current = resolvedId;
           setVideoIdB(resolvedId);
-          if (canAutoPlay && !isPlayingARef.current && !isPlayingA) {
+          if (canAutoPlay && !isPlayingARef.current) {
             setIsPlayingB(true);
           if (isPlayingA || isPlayingARef.current) {
             isPlayingARef.current = false;
@@ -2881,9 +2879,8 @@ export default function VirtualDjConsole({
     setIsLoadingVideoA(false);
     setIsVideoA(false);
 
-    // Salvaguarda absoluta: Asegurar que si Deck B está sonando, continúe al aire sin pestañear
-    if (isPlayingBRef.current || isPlayingB) {
-      isPlayingBRef.current = true;
+    // Salvaguarda absoluta: Asegurar que si Deck B está sonando en vivo (ref real), continúe al aire sin pestañear
+    if (isPlayingBRef.current) {
       setIsPlayingB(true);
       if (iframeRefB.current) {
         sendPlayerCommand(iframeRefB.current, "playVideo");
@@ -2947,9 +2944,8 @@ export default function VirtualDjConsole({
     setIsVideoB(false);
     setIsSyncedB(false);
 
-    // Salvaguarda absoluta: Asegurar que si Deck A está sonando, continúe al aire sin pestañear
-    if (isPlayingARef.current || isPlayingA) {
-      isPlayingARef.current = true;
+    // Salvaguarda absoluta: Asegurar que si Deck A está sonando en vivo (ref real), continúe al aire sin pestañear
+    if (isPlayingARef.current) {
       setIsPlayingA(true);
       if (iframeRefA.current) {
         sendPlayerCommand(iframeRefA.current, "playVideo");
@@ -3026,10 +3022,17 @@ export default function VirtualDjConsole({
       const hasPendingClients = pendingRequestsRef.current.length > 0;
 
       if (otherIsClientRequest && otherTrack) {
-        // Prioridad 1A: Ya hay un pedido de cliente montado en Deck B -> Enganche suave
+        // Prioridad 1A: Ya hay un pedido de cliente montado en Deck B -> Enganche suave y reproducción inmediata
         unlockAudioB();
         setIsPlayingB(true);
         isPlayingBRef.current = true;
+        if (deckModeB === "native" && audioRefB.current) {
+          audioRefB.current.play().catch(() => {});
+        } else if (iframeRefB.current) {
+          sendPlayerCommand(iframeRefB.current, "unMute");
+          sendPlayerCommand(iframeRefB.current, "setVolume", [Math.max(80, effectiveVolB || 80)]);
+          sendPlayerCommand(iframeRefB.current, "playVideo");
+        }
         animateCrossfaderTo(100, 1500);
         setEngancheDirection("B_TO_A");
         showFeedback("success", `🔥 Pedido de cliente ➔ Deck B: "${otherTrack.song?.title || otherTrack.customTitle || "Siguiente Pista"}"`);
@@ -3045,10 +3048,17 @@ export default function VirtualDjConsole({
           setTimeout(() => onNextTrackRef.current?.(), 400);
         });
       } else if (otherTrack) {
-        // Prioridad 2A: No hay pedidos de clientes, pero hay pista lista en Deck B
+        // Prioridad 2A: No hay pedidos de clientes, pero hay pista lista en Deck B -> reproducir de inmediato
         unlockAudioB();
         setIsPlayingB(true);
         isPlayingBRef.current = true;
+        if (deckModeB === "native" && audioRefB.current) {
+          audioRefB.current.play().catch(() => {});
+        } else if (iframeRefB.current) {
+          sendPlayerCommand(iframeRefB.current, "unMute");
+          sendPlayerCommand(iframeRefB.current, "setVolume", [Math.max(80, effectiveVolB || 80)]);
+          sendPlayerCommand(iframeRefB.current, "playVideo");
+        }
         animateCrossfaderTo(100, 1500);
         setEngancheDirection("B_TO_A");
         showFeedback("success", `🎧 Enganche automático ➔ Deck B: "${otherTrack.song?.title || otherTrack.customTitle || "Siguiente Pista"}"`);
@@ -3118,10 +3128,17 @@ export default function VirtualDjConsole({
       const hasPendingClients = pendingRequestsRef.current.length > 0;
 
       if (otherIsClientRequest && otherTrack) {
-        // Prioridad 1A: Ya hay un pedido de cliente montado en Deck A -> Enganche suave
+        // Prioridad 1A: Ya hay un pedido de cliente montado en Deck A -> Enganche suave y reproducción inmediata
         unlockAudioA();
         setIsPlayingA(true);
         isPlayingARef.current = true;
+        if (deckModeA === "native" && audioRefA.current) {
+          audioRefA.current.play().catch(() => {});
+        } else if (iframeRefA.current) {
+          sendPlayerCommand(iframeRefA.current, "unMute");
+          sendPlayerCommand(iframeRefA.current, "setVolume", [Math.max(80, effectiveVolA || 80)]);
+          sendPlayerCommand(iframeRefA.current, "playVideo");
+        }
         animateCrossfaderTo(-100, 1500);
         setEngancheDirection("A_TO_B");
         showFeedback("success", `🔥 Pedido de cliente ➔ Deck A: "${otherTrack.song?.title || otherTrack.customTitle || "Siguiente Pista"}"`);
@@ -3137,10 +3154,17 @@ export default function VirtualDjConsole({
           setTimeout(() => onNextTrackRef.current?.(), 400);
         });
       } else if (otherTrack) {
-        // Prioridad 2A: No hay pedidos de clientes, pero hay pista lista en Deck A
+        // Prioridad 2A: No hay pedidos de clientes, pero hay pista lista en Deck A -> reproducir de inmediato
         unlockAudioA();
         setIsPlayingA(true);
         isPlayingARef.current = true;
+        if (deckModeA === "native" && audioRefA.current) {
+          audioRefA.current.play().catch(() => {});
+        } else if (iframeRefA.current) {
+          sendPlayerCommand(iframeRefA.current, "unMute");
+          sendPlayerCommand(iframeRefA.current, "setVolume", [Math.max(80, effectiveVolA || 80)]);
+          sendPlayerCommand(iframeRefA.current, "playVideo");
+        }
         animateCrossfaderTo(-100, 1500);
         setEngancheDirection("A_TO_B");
         showFeedback("success", `🎧 Enganche automático ➔ Deck A: "${otherTrack.song?.title || otherTrack.customTitle || "Siguiente Pista"}"`);
@@ -4465,139 +4489,155 @@ export default function VirtualDjConsole({
     return picked || null;
   }, [deckTrackA?.song?.id, trackA?.song?.id, deckTrackB?.song?.id, trackB?.song?.id]);
 
-  const loadAndAutoPlayLibrarySong = useCallback(
-    (song: LibSong, targetDeck: "A" | "B", shouldAutoPlay: boolean = true) => {
-      webDjEngine.unlock();
-      const genreLabel =
-        autoLibraryGenreRef.current === "RANDOM"
-          ? "Biblioteca · Aleatorio"
-          : `Biblioteca · ${autoLibraryGenreRef.current}`;
+  const loadAndAutoPlayLibrarySong = (
+    song: LibSong,
+    targetDeck: "A" | "B",
+    shouldAutoPlay: boolean = true
+  ) => {
+    webDjEngine.unlock();
+    const genreLabel =
+      autoLibraryGenreRef.current === "RANDOM"
+        ? "Biblioteca · Aleatorio"
+        : `Biblioteca · ${autoLibraryGenreRef.current}`;
 
-      const syntheticTrack: SongRequestData = {
-        id: `lib-${targetDeck.toLowerCase()}-${song.id}-${Date.now()}`,
-        status: shouldAutoPlay ? "PLAYING" : "PENDING",
-        customTitle: song.title,
-        customArtist: song.artist?.name || "Artista",
-        notes: song.genre || null,
-        createdAt: new Date().toISOString(),
-        table: { id: "library", number: 0, label: genreLabel },
-        guestSession: null,
-        song: {
-          id: song.id,
-          title: song.title,
-          durationSeconds: song.durationSeconds || 210,
-          artist: { name: song.artist?.name || "Artista" },
-          key: song.key || "8A",
-          bpm: song.bpm || 124,
-          genre: song.genre || "General",
-        },
-      };
+    const syntheticTrack: SongRequestData = {
+      id: `lib-${targetDeck.toLowerCase()}-${song.id}-${Date.now()}`,
+      status: shouldAutoPlay ? "PLAYING" : "PENDING",
+      customTitle: song.title,
+      customArtist: song.artist?.name || "Artista",
+      notes: song.genre || null,
+      createdAt: new Date().toISOString(),
+      table: { id: "library", number: 0, label: genreLabel },
+      guestSession: null,
+      song: {
+        id: song.id,
+        title: song.title,
+        durationSeconds: song.durationSeconds || 210,
+        artist: { name: song.artist?.name || "Artista" },
+        key: song.key || "8A",
+        bpm: song.bpm || 124,
+        genre: song.genre || "General",
+      },
+    };
 
-      if (targetDeck === "A") {
-        if (song.fileUrl) {
-          const isVideo = Boolean(song.fileUrl.match(/\.(mp4|webm|mov|m4v|mkv)/i));
-          setIsVideoA(isVideo);
-          setDeckModeA("native");
-          setLocalAudioUrlA(song.fileUrl);
-          setLocalAudioNameA(song.title);
-          setDeckTrackA(syntheticTrack);
-          setManualTrackA(syntheticTrack);
-          setIsEjectedA(false);
-          setPlaybackSecondsA(0);
-          playbackSecondsARef.current = 0;
+    if (targetDeck === "A") {
+      if (song.fileUrl) {
+        const isVideo = Boolean(song.fileUrl.match(/\.(mp4|webm|mov|m4v|mkv)/i));
+        setIsVideoA(isVideo);
+        setDeckModeA("native");
+        setLocalAudioUrlA(song.fileUrl);
+        setLocalAudioNameA(song.title);
+        setDeckTrackA(syntheticTrack);
+        setManualTrackA(syntheticTrack);
+        setIsEjectedA(false);
+        setPlaybackSecondsA(0);
+        playbackSecondsARef.current = 0;
+        if (shouldAutoPlay) {
+          unlockAudioA();
+          setCrossfaderValue(-100);
+          setIsPlayingA(true);
+          isPlayingARef.current = true;
+          const tryPlayNativeA = () => {
+            if (!audioRefA.current) return;
+            if (audioRefA.current.src !== song.fileUrl) {
+              audioRefA.current.src = song.fileUrl!;
+              audioRefA.current.load();
+            }
+            audioRefA.current.currentTime = 0;
+            audioRefA.current.play().catch(() => {});
+          };
+          tryPlayNativeA();
+          setTimeout(tryPlayNativeA, 150);
+          onPlaybackControl?.("PLAY", "A", {
+            currentTime: 0,
+            duration: song.durationSeconds || 0,
+            trackTitle: song.title,
+            trackArtist: song.artist?.name || "Biblioteca",
+            fileUrl: song.fileUrl,
+            isVideo,
+          });
+        } else {
+          setIsPlayingA(false);
+          isPlayingARef.current = false;
           if (audioRefA.current) {
             audioRefA.current.src = song.fileUrl;
             audioRefA.current.currentTime = 0;
-            if (shouldAutoPlay) {
-              unlockAudioA();
-              setCrossfaderValue(-100);
-              setIsPlayingA(true);
-              isPlayingARef.current = true;
-              audioRefA.current.play().catch(() => {});
-              onPlaybackControl?.("PLAY", "A", {
-                currentTime: 0,
-                duration: song.durationSeconds || 0,
-                trackTitle: song.title,
-                trackArtist: song.artist?.name || "Biblioteca",
-                fileUrl: song.fileUrl,
-                isVideo,
-              });
-            } else {
-              setIsPlayingA(false);
-              isPlayingARef.current = false;
-              audioRefA.current.pause();
-            }
+            audioRefA.current.pause();
           }
-        } else {
-          setIsVideoA(false);
-          loadTrackIntoDeckA(syntheticTrack, null, null, true, shouldAutoPlay);
         }
       } else {
-        if (song.fileUrl) {
-          const isVideo = Boolean(song.fileUrl.match(/\.(mp4|webm|mov|m4v|mkv)/i));
-          setIsVideoB(isVideo);
-          setDeckModeB("native");
-          setLocalAudioUrlB(song.fileUrl);
-          setLocalAudioNameB(song.title);
-          setDeckTrackB(syntheticTrack);
-          setManualTrackB(syntheticTrack);
-          setIsEjectedB(false);
-          setPlaybackSecondsB(0);
-          playbackSecondsBRef.current = 0;
+        setIsVideoA(false);
+        loadTrackIntoDeckA(syntheticTrack, null, null, true, shouldAutoPlay);
+      }
+    } else {
+      if (song.fileUrl) {
+        const isVideo = Boolean(song.fileUrl.match(/\.(mp4|webm|mov|m4v|mkv)/i));
+        setIsVideoB(isVideo);
+        setDeckModeB("native");
+        setLocalAudioUrlB(song.fileUrl);
+        setLocalAudioNameB(song.title);
+        setDeckTrackB(syntheticTrack);
+        setManualTrackB(syntheticTrack);
+        setIsEjectedB(false);
+        setPlaybackSecondsB(0);
+        playbackSecondsBRef.current = 0;
+        if (shouldAutoPlay) {
+          unlockAudioB();
+          setCrossfaderValue(100);
+          setIsPlayingB(true);
+          isPlayingBRef.current = true;
+          const tryPlayNativeB = () => {
+            if (!audioRefB.current) return;
+            if (audioRefB.current.src !== song.fileUrl) {
+              audioRefB.current.src = song.fileUrl!;
+              audioRefB.current.load();
+            }
+            audioRefB.current.currentTime = 0;
+            audioRefB.current.play().catch(() => {});
+          };
+          tryPlayNativeB();
+          setTimeout(tryPlayNativeB, 150);
+          onPlaybackControl?.("PLAY", "B", {
+            currentTime: 0,
+            duration: song.durationSeconds || 0,
+            trackTitle: song.title,
+            trackArtist: song.artist?.name || "Biblioteca",
+            fileUrl: song.fileUrl,
+            isVideo,
+          });
+        } else {
+          setIsPlayingB(false);
+          isPlayingBRef.current = false;
           if (audioRefB.current) {
             audioRefB.current.src = song.fileUrl;
             audioRefB.current.currentTime = 0;
-            if (shouldAutoPlay) {
-              unlockAudioB();
-              setCrossfaderValue(100);
-              setIsPlayingB(true);
-              isPlayingBRef.current = true;
-              audioRefB.current.play().catch(() => {});
-              onPlaybackControl?.("PLAY", "B", {
-                currentTime: 0,
-                duration: song.durationSeconds || 0,
-                trackTitle: song.title,
-                trackArtist: song.artist?.name || "Biblioteca",
-                fileUrl: song.fileUrl,
-                isVideo,
-              });
-            } else {
-              setIsPlayingB(false);
-              isPlayingBRef.current = false;
-              audioRefB.current.pause();
-            }
+            audioRefB.current.pause();
           }
-        } else {
-          setIsVideoB(false);
-          loadTrackIntoDeckB(syntheticTrack, null, null, true, shouldAutoPlay);
         }
+      } else {
+        setIsVideoB(false);
+        loadTrackIntoDeckB(syntheticTrack, null, null, true, shouldAutoPlay);
       }
+    }
 
-      showFeedback(
-        "success",
-        `📚 ${genreLabel} ➔ Deck ${targetDeck}: "${song.title}"${shouldAutoPlay ? " (Reproduciendo)" : ""}`
-      );
-    },
-    [onPlaybackControl, setCrossfaderValue, showFeedback]
-  );
+    showFeedback(
+      "success",
+      `📚 ${genreLabel} ➔ Deck ${targetDeck}: "${song.title}"${shouldAutoPlay ? " (Reproduciendo)" : ""}`
+    );
+  };
 
-  const playNextAutoLibraryTrack = useCallback(
-    (preferredDeck?: "A" | "B"): boolean => {
-      const picked = pickNextLibrarySong();
-      if (!picked) {
-        showFeedback("info", "📚 No hay pistas disponibles en la Biblioteca para el género seleccionado.");
-        return false;
-      }
-      const targetDeck = preferredDeck || determineFreeDeck("AUTO");
-      loadAndAutoPlayLibrarySong(picked, targetDeck, true);
-      return true;
-    },
-    [pickNextLibrarySong, loadAndAutoPlayLibrarySong, showFeedback]
-  );
+  const playNextAutoLibraryTrack = (preferredDeck?: "A" | "B"): boolean => {
+    const picked = pickNextLibrarySong();
+    if (!picked) {
+      showFeedback("info", "📚 No hay pistas disponibles en la Biblioteca para el género seleccionado.");
+      return false;
+    }
+    const targetDeck = preferredDeck || determineFreeDeck("AUTO");
+    loadAndAutoPlayLibrarySong(picked, targetDeck, true);
+    return true;
+  };
 
-  useEffect(() => {
-    playNextAutoLibraryRef.current = playNextAutoLibraryTrack;
-  }, [playNextAutoLibraryTrack]);
+  playNextAutoLibraryRef.current = playNextAutoLibraryTrack;
 
   // Botón manual / inicio inteligente: si hay pedido de cliente prioriza el pedido; si no, reproduce de la biblioteca
   const handleStartOrNextAutoDj = useCallback(async () => {
