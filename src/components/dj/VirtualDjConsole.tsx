@@ -228,6 +228,25 @@ const StableIframe = memo(
     // Si la bandeja está vacía, expulsada o en modo nativo, ocultar visualmente pero mantener el nodo vivo en el DOM
     const isHidden = !videoId || isEjected;
 
+    const sendListeningHandshake = (el: HTMLIFrameElement | null) => {
+      if (!el?.contentWindow) return;
+      const widgetId = deckId === "A" ? 1 : 2;
+      try {
+        el.contentWindow.postMessage(
+          JSON.stringify({ event: "listening", id: widgetId, channel: "widget" }),
+          "*"
+        );
+        el.contentWindow.postMessage(
+          JSON.stringify({ event: "command", func: "addEventListener", args: ["onStateChange"] }),
+          "*"
+        );
+        el.contentWindow.postMessage(
+          JSON.stringify({ event: "command", func: "addEventListener", args: ["onError"] }),
+          "*"
+        );
+      } catch {}
+    };
+
     return (
       <iframe
         ref={iframeRef}
@@ -235,6 +254,12 @@ const StableIframe = memo(
         src={staticSrcRef.current}
         title={`Deck ${deckId} Audio Player`}
         referrerPolicy="strict-origin-when-cross-origin"
+        onLoad={(e) => {
+          const el = e.currentTarget;
+          sendListeningHandshake(el);
+          setTimeout(() => sendListeningHandshake(el), 350);
+          setTimeout(() => sendListeningHandshake(el), 1000);
+        }}
         className={`w-full h-full border-0 transition-opacity duration-200 ${
           isHidden
             ? "opacity-0 pointer-events-none -z-10 absolute inset-0"
@@ -1351,42 +1376,77 @@ export default function VirtualDjConsole({
     vid: string,
     volume: number,
     autoPlay: boolean = false,
-    deckId?: "A" | "B"
+    deckId?: "A" | "B",
+    attempt: number = 0
   ) => {
     const targetIframe =
       iframe ||
       (deckId === "A" ? iframeRefA.current : deckId === "B" ? iframeRefB.current : null);
 
     if (!targetIframe) {
-      // Si el iframe aún no ha terminado de montar en el DOM (arranque en frío), reintentar tras un tick
-      setTimeout(() => {
-        const retryIframe =
-          deckId === "A" ? iframeRefA.current : deckId === "B" ? iframeRefB.current : null;
-        if (retryIframe) {
-          loadVideoIntoIframe(retryIframe, vid, volume, autoPlay, deckId);
-        }
-      }, 250);
+      // Si el iframe aún no ha terminado de montar en el DOM (arranque en frío), reintentar progresivamente
+      if (attempt < 8) {
+        setTimeout(() => {
+          const retryIframe =
+            deckId === "A" ? iframeRefA.current : deckId === "B" ? iframeRefB.current : null;
+          loadVideoIntoIframe(retryIframe, vid, volume, autoPlay, deckId, attempt + 1);
+        }, 250);
+      }
       return;
     }
 
+    // Enviar handshake listening para asegurar que YouTube emita onReady / onStateChange (fin de pista)
+    if (deckId && targetIframe.contentWindow) {
+      try {
+        targetIframe.contentWindow.postMessage(
+          JSON.stringify({ event: "listening", id: deckId === "A" ? 1 : 2, channel: "widget" }),
+          "*"
+        );
+      } catch {}
+    }
+
     if (autoPlay) {
+      const safeVol = Math.max(volume, 80);
       sendPlayerCommand(targetIframe, "loadVideoById", [vid, 0]);
       sendPlayerCommand(targetIframe, "unMute");
-      sendPlayerCommand(targetIframe, "setVolume", [volume]);
+      sendPlayerCommand(targetIframe, "setVolume", [safeVol]);
       sendPlayerCommand(targetIframe, "playVideo");
       sendPlayerCommand(targetIframe, "addEventListener", ["onStateChange"]);
       sendPlayerCommand(targetIframe, "addEventListener", ["onError"]);
 
-      // Ráfaga de retries progresivos para garantizar arranque seguro incluso con latencia de red
-      [200, 500, 900, 1600].forEach((delay) => {
+      // Ráfaga de retries progresivos para garantizar arranque seguro incluso en arranque en frío de iframe
+      [300, 750, 1400, 2300, 3400].forEach((delay, idx) => {
         setTimeout(() => {
-          if (targetIframe) {
-            sendPlayerCommand(targetIframe, "unMute");
-            sendPlayerCommand(targetIframe, "setVolume", [volume]);
-            sendPlayerCommand(targetIframe, "playVideo");
-            sendPlayerCommand(targetIframe, "addEventListener", ["onStateChange"]);
-            sendPlayerCommand(targetIframe, "addEventListener", ["onError"]);
+          const liveIframe =
+            (deckId === "A" ? iframeRefA.current : deckId === "B" ? iframeRefB.current : null) ||
+            targetIframe;
+          if (!liveIframe) return;
+          const activeVid = deckId === "A" ? activeVideoIdARef.current : deckId === "B" ? activeVideoIdBRef.current : vid;
+          const isStillPlaying = deckId === "A" ? isPlayingARef.current : deckId === "B" ? isPlayingBRef.current : true;
+          const hasStarted = deckId === "A" ? hasPlaybackStartedARef.current : deckId === "B" ? hasPlaybackStartedBRef.current : false;
+          if (!isStillPlaying || (activeVid && activeVid !== vid)) return;
+
+          if (deckId && liveIframe.contentWindow) {
+            try {
+              liveIframe.contentWindow.postMessage(
+                JSON.stringify({ event: "listening", id: deckId === "A" ? 1 : 2, channel: "widget" }),
+                "*"
+              );
+            } catch {}
           }
+          if (!hasStarted && idx <= 2) {
+            sendPlayerCommand(liveIframe, "loadVideoById", [vid, 0]);
+          }
+          sendPlayerCommand(liveIframe, "unMute");
+          sendPlayerCommand(liveIframe, "setVolume", [
+            Math.max(
+              deckId === "A" ? effectiveVolARef.current : deckId === "B" ? effectiveVolBRef.current : safeVol,
+              80
+            ),
+          ]);
+          sendPlayerCommand(liveIframe, "playVideo");
+          sendPlayerCommand(liveIframe, "addEventListener", ["onStateChange"]);
+          sendPlayerCommand(liveIframe, "addEventListener", ["onError"]);
         }, delay);
       });
     } else {
@@ -3001,25 +3061,27 @@ export default function VirtualDjConsole({
 
     lastFinishedDeckRef.current = "A";
 
-    // Si Deck B está en reproducción, mantenerlo al aire sin interrupciones
-    if (isPlayingB || isPlayingBRef.current) {
+    // Si Deck B ya está en reproducción, mantenerlo al aire y direccionar el crossfader hacia Deck B
+    const bAlreadyPlaying = isPlayingBRef.current;
+    if (bAlreadyPlaying) {
+      animateCrossfaderTo(100, 600);
       onPlaybackControl?.("PLAY", "B", getDeckSyncDetails("B"));
       setEngancheDirection("B_TO_A");
-      showFeedback("info", "🔄 Fin de pista Deck A. Deck B continúa al aire.");
+      showFeedback("info", "🔄 Fin de pista Deck A. Bandeja limpia ➔ Crossfader en Deck B.");
     } else {
       onPlaybackControl?.("ENDED", "A", getDeckSyncDetails("A"));
-      showFeedback("info", "🏁 Pista de Deck A finalizada.");
+      showFeedback("info", "🏁 Pista de Deck A finalizada. Limpiando bandeja...");
     }
 
     // Vaciar y limpiar siempre la bandeja Deck A al finalizar para que no quede estancada
     handleClearDeckA(true);
 
-    // En modo Auto-Play activado: PRIORIZAR pedidos de clientes; si la cola está vacía, continuar desde Biblioteca
-    if (isAutoPlayMode) {
+    // En modo Auto-Play o Auto-Biblioteca activado: PRIORIZAR pedidos de clientes; si la cola está vacía, continuar desde Biblioteca en Deck B
+    if (!bAlreadyPlaying && (isAutoPlayMode || autoLibraryEnabledRef.current)) {
       const otherTrack = trackB || deckTrackB;
       const otherIsClientRequest = Boolean(otherTrack && otherTrack.table?.id !== "library");
       const hasClientQueue = queueRef.current.length > 0;
-      const hasPendingClients = pendingRequestsRef.current.length > 0;
+      const hasPendingClients = isAutoPlayMode && pendingRequestsRef.current.length > 0;
 
       if (otherIsClientRequest && otherTrack) {
         // Prioridad 1A: Ya hay un pedido de cliente montado en Deck B -> Enganche suave y reproducción inmediata
@@ -3030,18 +3092,18 @@ export default function VirtualDjConsole({
           audioRefB.current.play().catch(() => {});
         } else if (iframeRefB.current) {
           sendPlayerCommand(iframeRefB.current, "unMute");
-          sendPlayerCommand(iframeRefB.current, "setVolume", [Math.max(80, effectiveVolB || 80)]);
+          sendPlayerCommand(iframeRefB.current, "setVolume", [Math.max(80, effectiveVolBRef.current || 80)]);
           sendPlayerCommand(iframeRefB.current, "playVideo");
         }
-        animateCrossfaderTo(100, 1500);
+        animateCrossfaderTo(100, 500);
         setEngancheDirection("B_TO_A");
         showFeedback("success", `🔥 Pedido de cliente ➔ Deck B: "${otherTrack.song?.title || otherTrack.customTitle || "Siguiente Pista"}"`);
-      } else if (hasClientQueue && !isPlayingB && !isPlayingBRef.current) {
+      } else if (hasClientQueue) {
         // Prioridad 1B: Hay pedidos de clientes esperando en la cola -> reproducir el pedido primero
         if (!nextTurnMode || nextTurnMode === "DISABLED") {
           onNextTrackRef.current?.();
         }
-      } else if (hasPendingClients && onAcceptRequestRef.current && !isPlayingB && !isPlayingBRef.current) {
+      } else if (hasPendingClients && onAcceptRequestRef.current) {
         // Prioridad 1C: Hay una solicitud pendiente de cliente -> aceptarla y darle paso
         const nextPending = pendingRequestsRef.current[0];
         Promise.resolve(onAcceptRequestRef.current(nextPending.id)).then(() => {
@@ -3056,21 +3118,22 @@ export default function VirtualDjConsole({
           audioRefB.current.play().catch(() => {});
         } else if (iframeRefB.current) {
           sendPlayerCommand(iframeRefB.current, "unMute");
-          sendPlayerCommand(iframeRefB.current, "setVolume", [Math.max(80, effectiveVolB || 80)]);
+          sendPlayerCommand(iframeRefB.current, "setVolume", [Math.max(80, effectiveVolBRef.current || 80)]);
           sendPlayerCommand(iframeRefB.current, "playVideo");
         }
-        animateCrossfaderTo(100, 1500);
+        animateCrossfaderTo(100, 500);
         setEngancheDirection("B_TO_A");
         showFeedback("success", `🎧 Enganche automático ➔ Deck B: "${otherTrack.song?.title || otherTrack.customTitle || "Siguiente Pista"}"`);
-      } else if (!isPlayingB && !isPlayingBRef.current) {
-        // Prioridad 2B: Cola vacía -> continuar automáticamente desde Biblioteca (Aleatorio o Género)
+      } else {
+        // Prioridad 2B: Cola vacía -> continuar automáticamente desde Biblioteca (Aleatorio o Género) en Deck B
         if (autoLibraryEnabledRef.current && autoLibrarySongsRef.current.length > 0) {
           // Si la pista que terminó era un pedido de cliente en el servidor, liberarlo en segundo plano
           if (currentPlaying) {
             onNextTrackRef.current?.();
           }
+          animateCrossfaderTo(100, 400);
           playNextAutoLibraryRef.current("B");
-        } else if (!nextTurnMode || nextTurnMode === "DISABLED") {
+        } else if (isAutoPlayMode && (!nextTurnMode || nextTurnMode === "DISABLED")) {
           onNextTrackRef.current?.();
         }
       }
@@ -3107,25 +3170,27 @@ export default function VirtualDjConsole({
 
     lastFinishedDeckRef.current = "B";
 
-    // Si Deck A está en reproducción, mantenerlo al aire sin interrupciones
-    if (isPlayingA || isPlayingARef.current) {
+    // Si Deck A ya está en reproducción, mantenerlo al aire y direccionar el crossfader hacia Deck A
+    const aAlreadyPlaying = isPlayingARef.current;
+    if (aAlreadyPlaying) {
+      animateCrossfaderTo(-100, 600);
       onPlaybackControl?.("PLAY", "A", getDeckSyncDetails("A"));
       setEngancheDirection("A_TO_B");
-      showFeedback("info", "🔄 Fin de pista Deck B. Deck A continúa al aire.");
+      showFeedback("info", "🔄 Fin de pista Deck B. Bandeja limpia ➔ Crossfader en Deck A.");
     } else {
       onPlaybackControl?.("ENDED", "B", getDeckSyncDetails("B"));
-      showFeedback("info", "🏁 Pista de Deck B finalizada.");
+      showFeedback("info", "🏁 Pista de Deck B finalizada. Limpiando bandeja...");
     }
 
     // Vaciar y limpiar siempre la bandeja Deck B al finalizar para que no quede estancada
     handleClearDeckB(true);
 
-    // En modo Auto-Play activado: PRIORIZAR pedidos de clientes; si la cola está vacía, continuar desde Biblioteca
-    if (isAutoPlayMode) {
+    // En modo Auto-Play o Auto-Biblioteca activado: PRIORIZAR pedidos de clientes; si la cola está vacía, continuar desde Biblioteca en Deck A
+    if (!aAlreadyPlaying && (isAutoPlayMode || autoLibraryEnabledRef.current)) {
       const otherTrack = trackA || deckTrackA;
       const otherIsClientRequest = Boolean(otherTrack && otherTrack.table?.id !== "library");
       const hasClientQueue = queueRef.current.length > 0;
-      const hasPendingClients = pendingRequestsRef.current.length > 0;
+      const hasPendingClients = isAutoPlayMode && pendingRequestsRef.current.length > 0;
 
       if (otherIsClientRequest && otherTrack) {
         // Prioridad 1A: Ya hay un pedido de cliente montado en Deck A -> Enganche suave y reproducción inmediata
@@ -3136,18 +3201,18 @@ export default function VirtualDjConsole({
           audioRefA.current.play().catch(() => {});
         } else if (iframeRefA.current) {
           sendPlayerCommand(iframeRefA.current, "unMute");
-          sendPlayerCommand(iframeRefA.current, "setVolume", [Math.max(80, effectiveVolA || 80)]);
+          sendPlayerCommand(iframeRefA.current, "setVolume", [Math.max(80, effectiveVolARef.current || 80)]);
           sendPlayerCommand(iframeRefA.current, "playVideo");
         }
-        animateCrossfaderTo(-100, 1500);
+        animateCrossfaderTo(-100, 500);
         setEngancheDirection("A_TO_B");
         showFeedback("success", `🔥 Pedido de cliente ➔ Deck A: "${otherTrack.song?.title || otherTrack.customTitle || "Siguiente Pista"}"`);
-      } else if (hasClientQueue && !isPlayingA && !isPlayingARef.current) {
+      } else if (hasClientQueue) {
         // Prioridad 1B: Hay pedidos de clientes esperando en la cola -> reproducir el pedido primero
         if (!nextTurnMode || nextTurnMode === "DISABLED") {
           onNextTrackRef.current?.();
         }
-      } else if (hasPendingClients && onAcceptRequestRef.current && !isPlayingA && !isPlayingARef.current) {
+      } else if (hasPendingClients && onAcceptRequestRef.current) {
         // Prioridad 1C: Hay una solicitud pendiente de cliente -> aceptarla y darle paso
         const nextPending = pendingRequestsRef.current[0];
         Promise.resolve(onAcceptRequestRef.current(nextPending.id)).then(() => {
@@ -3162,21 +3227,22 @@ export default function VirtualDjConsole({
           audioRefA.current.play().catch(() => {});
         } else if (iframeRefA.current) {
           sendPlayerCommand(iframeRefA.current, "unMute");
-          sendPlayerCommand(iframeRefA.current, "setVolume", [Math.max(80, effectiveVolA || 80)]);
+          sendPlayerCommand(iframeRefA.current, "setVolume", [Math.max(80, effectiveVolARef.current || 80)]);
           sendPlayerCommand(iframeRefA.current, "playVideo");
         }
-        animateCrossfaderTo(-100, 1500);
+        animateCrossfaderTo(-100, 500);
         setEngancheDirection("A_TO_B");
         showFeedback("success", `🎧 Enganche automático ➔ Deck A: "${otherTrack.song?.title || otherTrack.customTitle || "Siguiente Pista"}"`);
-      } else if (!isPlayingA && !isPlayingARef.current) {
-        // Prioridad 2B: Cola vacía -> continuar automáticamente desde Biblioteca (Aleatorio o Género)
+      } else {
+        // Prioridad 2B: Cola vacía -> continuar automáticamente desde Biblioteca (Aleatorio o Género) en Deck A
         if (autoLibraryEnabledRef.current && autoLibrarySongsRef.current.length > 0) {
           // Si la pista que terminó era un pedido de cliente en el servidor, liberarlo en segundo plano
           if (currentPlaying) {
             onNextTrackRef.current?.();
           }
+          animateCrossfaderTo(-100, 400);
           playNextAutoLibraryRef.current("A");
-        } else if (!nextTurnMode || nextTurnMode === "DISABLED") {
+        } else if (isAutoPlayMode && (!nextTurnMode || nextTurnMode === "DISABLED")) {
           onNextTrackRef.current?.();
         }
       }
@@ -3236,14 +3302,19 @@ export default function VirtualDjConsole({
       if (data.event === "onReady" || data.event === "initialDelivery") {
         const targetIframe = deck === "A" ? iframeRefA.current : iframeRefB.current;
         const isTargetPlaying = deck === "A" ? isPlayingARef.current : isPlayingBRef.current;
+        const activeVid = deck === "A" ? activeVideoIdARef.current : activeVideoIdBRef.current;
+        const hasStarted = deck === "A" ? hasPlaybackStartedARef.current : hasPlaybackStartedBRef.current;
         const effectiveVol = deck === "A" ? (effectiveVolARef.current || 80) : (effectiveVolBRef.current || 80);
 
         if (targetIframe) {
           sendPlayerCommand(targetIframe, "addEventListener", ["onStateChange"]);
           sendPlayerCommand(targetIframe, "addEventListener", ["onError"]);
           if (isTargetPlaying) {
+            if (activeVid && !hasStarted) {
+              sendPlayerCommand(targetIframe, "loadVideoById", [activeVid, 0]);
+            }
             sendPlayerCommand(targetIframe, "unMute");
-            sendPlayerCommand(targetIframe, "setVolume", [effectiveVol]);
+            sendPlayerCommand(targetIframe, "setVolume", [Math.max(effectiveVol, 80)]);
             sendPlayerCommand(targetIframe, "playVideo");
           }
         }
