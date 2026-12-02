@@ -2754,6 +2754,7 @@ export default function DjBoothPage() {
         onDeckLoaded={() => setPendingDeckLoad(null)}
         onPlaybackControl={handlePlaybackControl}
         isAutoPlayMode={Boolean(queuePolicy.autoPlayRequests)}
+        onToggleAutoPlay={handleToggleAutoPlay}
         nextTurnMode={queuePolicy.nextTurnMode}
         onAcceptRequest={handleAccept}
         onRejectRequest={handleReject}

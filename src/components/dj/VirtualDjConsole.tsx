@@ -48,6 +48,8 @@ import {
   Video,
   VideoOff,
   FileVideo,
+  Shuffle,
+  SkipForward,
 } from "lucide-react";
 import { calculateCrossfaderGains, djSoundEffects, webDjEngine, AudioLevels } from "@/lib/audio/dj-audio-engine";
 import { MusicLibraryView, Song as LibSong } from "@/components/library/MusicLibraryView";
@@ -118,6 +120,7 @@ interface VirtualDjConsoleProps {
     details?: PlaybackSyncDetails
   ) => void;
   isAutoPlayMode?: boolean;
+  onToggleAutoPlay?: () => Promise<void> | void;
   nextTurnMode?: "DISABLED" | "SKIP_ON_TIMEOUT" | "AUTOPLAY_ON_TIMEOUT";
   onAcceptRequest?: (requestId: string) => Promise<void>;
   onRejectRequest?: (requestId: string, reason?: string) => Promise<void>;
@@ -445,6 +448,7 @@ export default function VirtualDjConsole({
   onDeckLoaded,
   onPlaybackControl,
   isAutoPlayMode = false,
+  onToggleAutoPlay,
   nextTurnMode = "DISABLED",
   onAcceptRequest,
   onRejectRequest,
@@ -612,6 +616,97 @@ export default function VirtualDjConsole({
   const [isLibraryOpen, setIsLibraryOpen] = useState(false);
   const [libraryViewMode, setLibraryViewMode] = useState<"drawer" | "split">("drawer");
   const [libraryTargetDeckHint, setLibraryTargetDeckHint] = useState<"A" | "B" | null>(null);
+
+  // ==================== AUTO-BIBLIOTECA (ALEATORIO O GÉNERO ESPECÍFICO + PRIORIDAD PEDIDOS) ====================
+  const [autoLibraryEnabled, setAutoLibraryEnabled] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("cynko_dj_auto_library_enabled");
+      if (saved === "false") return false;
+      if (saved === "true") return true;
+    }
+    return true;
+  });
+  const [autoLibraryGenre, setAutoLibraryGenre] = useState<string>(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("cynko_dj_auto_library_genre") || "RANDOM";
+    }
+    return "RANDOM";
+  });
+  const [autoLibrarySongs, setAutoLibrarySongs] = useState<LibSong[]>([]);
+  const [autoLibraryGenres, setAutoLibraryGenres] = useState<Array<{ name: string; count: number }>>([]);
+  const [loadingAutoLibrary, setLoadingAutoLibrary] = useState(false);
+  const recentlyPlayedLibIdsRef = useRef<string[]>([]);
+
+  const queueRef = useRef(queue);
+  useEffect(() => {
+    queueRef.current = queue;
+  }, [queue]);
+
+  const pendingRequestsRef = useRef(pendingRequests);
+  useEffect(() => {
+    pendingRequestsRef.current = pendingRequests;
+  }, [pendingRequests]);
+
+  const onAcceptRequestRef = useRef(onAcceptRequest);
+  useEffect(() => {
+    onAcceptRequestRef.current = onAcceptRequest;
+  }, [onAcceptRequest]);
+
+  const autoLibraryEnabledRef = useRef(autoLibraryEnabled);
+  useEffect(() => {
+    autoLibraryEnabledRef.current = autoLibraryEnabled;
+    if (typeof window !== "undefined") {
+      localStorage.setItem("cynko_dj_auto_library_enabled", String(autoLibraryEnabled));
+    }
+  }, [autoLibraryEnabled]);
+
+  const autoLibraryGenreRef = useRef(autoLibraryGenre);
+  useEffect(() => {
+    autoLibraryGenreRef.current = autoLibraryGenre;
+    recentlyPlayedLibIdsRef.current = [];
+    if (typeof window !== "undefined") {
+      localStorage.setItem("cynko_dj_auto_library_genre", autoLibraryGenre);
+    }
+  }, [autoLibraryGenre]);
+
+  const autoLibrarySongsRef = useRef<LibSong[]>(autoLibrarySongs);
+  useEffect(() => {
+    autoLibrarySongsRef.current = autoLibrarySongs;
+  }, [autoLibrarySongs]);
+
+  const playNextAutoLibraryRef = useRef<(preferredDeck?: "A" | "B") => boolean>(() => false);
+
+  const fetchAutoLibraryCatalog = useCallback(async () => {
+    if (personalMode) return;
+    setLoadingAutoLibrary(true);
+    try {
+      const res = await fetch("/api/v1/library", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = await res.json();
+      const songsList: LibSong[] = json?.data?.songs || json?.songs || [];
+      const genresList: Array<{ name: string; count: number }> = (json?.data?.genres || json?.genres || []).filter(
+        (g: any) => g && g.name && (g.count ?? 0) > 0
+      );
+      setAutoLibrarySongs(songsList);
+      setAutoLibraryGenres(genresList);
+    } catch {
+      // Silencioso si no hay catálogo todavía
+    } finally {
+      setLoadingAutoLibrary(false);
+    }
+  }, [personalMode]);
+
+  useEffect(() => {
+    fetchAutoLibraryCatalog();
+  }, [fetchAutoLibraryCatalog]);
+
+  const prevLibraryOpenRef = useRef(false);
+  useEffect(() => {
+    if (prevLibraryOpenRef.current && !isLibraryOpen) {
+      fetchAutoLibraryCatalog();
+    }
+    prevLibraryOpenRef.current = isLibraryOpen;
+  }, [isLibraryOpen, fetchAutoLibraryCatalog]);
 
   // ==================== IN-CONSOLE ORDERS & QUEUE (CABINA FIJADA) ====================
   const [isOrdersQueueOpen, setIsOrdersQueueOpen] = useState(false);
@@ -2309,8 +2404,14 @@ export default function VirtualDjConsole({
       `⚠️ "${trackTitle}" ${detail}. Saltando automáticamente al siguiente tema de la cola...`
     );
 
-    // Avanzar inmediatamente al siguiente tema de la cola en el servidor y cabina
-    onNextTrackRef.current();
+    // Avanzar inmediatamente al siguiente tema: priorizar pedidos de clientes, si no hay cola continuar con Biblioteca
+    if (queueRef.current.length > 0) {
+      onNextTrackRef.current();
+    } else if (autoLibraryEnabledRef.current && autoLibrarySongsRef.current.length > 0) {
+      playNextAutoLibraryRef.current(deckId === "A" ? "B" : "A");
+    } else {
+      onNextTrackRef.current();
+    }
 
     // Restablecer el flag de salto tras 2.5s para no bloquear subsiguientes saltos si otra pista consecutiva falla
     setTimeout(() => {
@@ -2917,19 +3018,49 @@ export default function VirtualDjConsole({
     // Vaciar y limpiar siempre la bandeja Deck A al finalizar para que no quede estancada
     handleClearDeckA(true);
 
-    // En modo Auto-Play activado: dar paso automáticamente a la siguiente pista enganchando siempre
+    // En modo Auto-Play activado: PRIORIZAR pedidos de clientes; si la cola está vacía, continuar desde Biblioteca
     if (isAutoPlayMode) {
-      if (trackB || deckTrackB) {
-        // Enganche suave hacia Deck B
+      const otherTrack = trackB || deckTrackB;
+      const otherIsClientRequest = Boolean(otherTrack && otherTrack.table?.id !== "library");
+      const hasClientQueue = queueRef.current.length > 0;
+      const hasPendingClients = pendingRequestsRef.current.length > 0;
+
+      if (otherIsClientRequest && otherTrack) {
+        // Prioridad 1A: Ya hay un pedido de cliente montado en Deck B -> Enganche suave
         unlockAudioB();
         setIsPlayingB(true);
         isPlayingBRef.current = true;
         animateCrossfaderTo(100, 1500);
         setEngancheDirection("B_TO_A");
-        showFeedback("success", `🎧 Enganche automático ➔ Deck B: "${trackB?.song?.title || trackB?.customTitle || 'Siguiente Pista'}"`);
-      } else if (!isPlayingB && !isPlayingBRef.current) {
-        // Si no hay tema listo en la otra bandeja, cargar el siguiente de la cola
+        showFeedback("success", `🔥 Pedido de cliente ➔ Deck B: "${otherTrack.song?.title || otherTrack.customTitle || "Siguiente Pista"}"`);
+      } else if (hasClientQueue && !isPlayingB && !isPlayingBRef.current) {
+        // Prioridad 1B: Hay pedidos de clientes esperando en la cola -> reproducir el pedido primero
         if (!nextTurnMode || nextTurnMode === "DISABLED") {
+          onNextTrackRef.current?.();
+        }
+      } else if (hasPendingClients && onAcceptRequestRef.current && !isPlayingB && !isPlayingBRef.current) {
+        // Prioridad 1C: Hay una solicitud pendiente de cliente -> aceptarla y darle paso
+        const nextPending = pendingRequestsRef.current[0];
+        Promise.resolve(onAcceptRequestRef.current(nextPending.id)).then(() => {
+          setTimeout(() => onNextTrackRef.current?.(), 400);
+        });
+      } else if (otherTrack) {
+        // Prioridad 2A: No hay pedidos de clientes, pero hay pista lista en Deck B
+        unlockAudioB();
+        setIsPlayingB(true);
+        isPlayingBRef.current = true;
+        animateCrossfaderTo(100, 1500);
+        setEngancheDirection("B_TO_A");
+        showFeedback("success", `🎧 Enganche automático ➔ Deck B: "${otherTrack.song?.title || otherTrack.customTitle || "Siguiente Pista"}"`);
+      } else if (!isPlayingB && !isPlayingBRef.current) {
+        // Prioridad 2B: Cola vacía -> continuar automáticamente desde Biblioteca (Aleatorio o Género)
+        if (autoLibraryEnabledRef.current && autoLibrarySongsRef.current.length > 0) {
+          // Si la pista que terminó era un pedido de cliente en el servidor, liberarlo en segundo plano
+          if (currentPlaying) {
+            onNextTrackRef.current?.();
+          }
+          playNextAutoLibraryRef.current("B");
+        } else if (!nextTurnMode || nextTurnMode === "DISABLED") {
           onNextTrackRef.current?.();
         }
       }
@@ -2979,19 +3110,49 @@ export default function VirtualDjConsole({
     // Vaciar y limpiar siempre la bandeja Deck B al finalizar para que no quede estancada
     handleClearDeckB(true);
 
-    // En modo Auto-Play activado: dar paso automáticamente a la siguiente pista enganchando siempre
+    // En modo Auto-Play activado: PRIORIZAR pedidos de clientes; si la cola está vacía, continuar desde Biblioteca
     if (isAutoPlayMode) {
-      if (trackA || deckTrackA) {
-        // Enganche suave hacia Deck A
+      const otherTrack = trackA || deckTrackA;
+      const otherIsClientRequest = Boolean(otherTrack && otherTrack.table?.id !== "library");
+      const hasClientQueue = queueRef.current.length > 0;
+      const hasPendingClients = pendingRequestsRef.current.length > 0;
+
+      if (otherIsClientRequest && otherTrack) {
+        // Prioridad 1A: Ya hay un pedido de cliente montado en Deck A -> Enganche suave
         unlockAudioA();
         setIsPlayingA(true);
         isPlayingARef.current = true;
         animateCrossfaderTo(-100, 1500);
         setEngancheDirection("A_TO_B");
-        showFeedback("success", `🎧 Enganche automático ➔ Deck A: "${trackA?.song?.title || trackA?.customTitle || 'Siguiente Pista'}"`);
-      } else if (!isPlayingA && !isPlayingARef.current) {
-        // Si no hay tema listo en la otra bandeja, cargar el siguiente de la cola
+        showFeedback("success", `🔥 Pedido de cliente ➔ Deck A: "${otherTrack.song?.title || otherTrack.customTitle || "Siguiente Pista"}"`);
+      } else if (hasClientQueue && !isPlayingA && !isPlayingARef.current) {
+        // Prioridad 1B: Hay pedidos de clientes esperando en la cola -> reproducir el pedido primero
         if (!nextTurnMode || nextTurnMode === "DISABLED") {
+          onNextTrackRef.current?.();
+        }
+      } else if (hasPendingClients && onAcceptRequestRef.current && !isPlayingA && !isPlayingARef.current) {
+        // Prioridad 1C: Hay una solicitud pendiente de cliente -> aceptarla y darle paso
+        const nextPending = pendingRequestsRef.current[0];
+        Promise.resolve(onAcceptRequestRef.current(nextPending.id)).then(() => {
+          setTimeout(() => onNextTrackRef.current?.(), 400);
+        });
+      } else if (otherTrack) {
+        // Prioridad 2A: No hay pedidos de clientes, pero hay pista lista en Deck A
+        unlockAudioA();
+        setIsPlayingA(true);
+        isPlayingARef.current = true;
+        animateCrossfaderTo(-100, 1500);
+        setEngancheDirection("A_TO_B");
+        showFeedback("success", `🎧 Enganche automático ➔ Deck A: "${otherTrack.song?.title || otherTrack.customTitle || "Siguiente Pista"}"`);
+      } else if (!isPlayingA && !isPlayingARef.current) {
+        // Prioridad 2B: Cola vacía -> continuar automáticamente desde Biblioteca (Aleatorio o Género)
+        if (autoLibraryEnabledRef.current && autoLibrarySongsRef.current.length > 0) {
+          // Si la pista que terminó era un pedido de cliente en el servidor, liberarlo en segundo plano
+          if (currentPlaying) {
+            onNextTrackRef.current?.();
+          }
+          playNextAutoLibraryRef.current("A");
+        } else if (!nextTurnMode || nextTurnMode === "DISABLED") {
           onNextTrackRef.current?.();
         }
       }
@@ -4259,6 +4420,220 @@ export default function VirtualDjConsole({
     showFeedback("success", `🎧 "${song.title}" cargada en Bandeja B (Listo para Play)`);
   };
 
+  // ==================== MOTOR AUTO-BIBLIOTECA (ALEATORIO O GÉNERO ESPECÍFICO) ====================
+  const pickNextLibrarySong = useCallback((): LibSong | null => {
+    const allSongs = autoLibrarySongsRef.current || [];
+    if (allSongs.length === 0) return null;
+
+    const genreChoice = autoLibraryGenreRef.current || "RANDOM";
+    const pool =
+      genreChoice === "RANDOM"
+        ? allSongs
+        : allSongs.filter(
+            (s) => (s.genre || "").trim().toLowerCase() === genreChoice.trim().toLowerCase()
+          );
+
+    const effectivePool = pool.length > 0 ? pool : allSongs;
+    const currentSongIdA = deckTrackA?.song?.id || trackA?.song?.id || null;
+    const currentSongIdB = deckTrackB?.song?.id || trackB?.song?.id || null;
+
+    let candidates = effectivePool.filter(
+      (s) =>
+        !recentlyPlayedLibIdsRef.current.includes(s.id) &&
+        s.id !== currentSongIdA &&
+        s.id !== currentSongIdB
+    );
+
+    if (candidates.length === 0) {
+      recentlyPlayedLibIdsRef.current = [];
+      candidates = effectivePool.filter(
+        (s) => s.id !== currentSongIdA && s.id !== currentSongIdB
+      );
+    }
+
+    if (candidates.length === 0) {
+      candidates = effectivePool;
+    }
+
+    const picked = candidates[Math.floor(Math.random() * candidates.length)];
+    if (picked) {
+      recentlyPlayedLibIdsRef.current = [
+        ...recentlyPlayedLibIdsRef.current.slice(-Math.max(10, effectivePool.length - 1)),
+        picked.id,
+      ];
+    }
+    return picked || null;
+  }, [deckTrackA?.song?.id, trackA?.song?.id, deckTrackB?.song?.id, trackB?.song?.id]);
+
+  const loadAndAutoPlayLibrarySong = useCallback(
+    (song: LibSong, targetDeck: "A" | "B", shouldAutoPlay: boolean = true) => {
+      webDjEngine.unlock();
+      const genreLabel =
+        autoLibraryGenreRef.current === "RANDOM"
+          ? "Biblioteca · Aleatorio"
+          : `Biblioteca · ${autoLibraryGenreRef.current}`;
+
+      const syntheticTrack: SongRequestData = {
+        id: `lib-${targetDeck.toLowerCase()}-${song.id}-${Date.now()}`,
+        status: shouldAutoPlay ? "PLAYING" : "PENDING",
+        customTitle: song.title,
+        customArtist: song.artist?.name || "Artista",
+        notes: song.genre || null,
+        createdAt: new Date().toISOString(),
+        table: { id: "library", number: 0, label: genreLabel },
+        guestSession: null,
+        song: {
+          id: song.id,
+          title: song.title,
+          durationSeconds: song.durationSeconds || 210,
+          artist: { name: song.artist?.name || "Artista" },
+          key: song.key || "8A",
+          bpm: song.bpm || 124,
+          genre: song.genre || "General",
+        },
+      };
+
+      if (targetDeck === "A") {
+        if (song.fileUrl) {
+          const isVideo = Boolean(song.fileUrl.match(/\.(mp4|webm|mov|m4v|mkv)/i));
+          setIsVideoA(isVideo);
+          setDeckModeA("native");
+          setLocalAudioUrlA(song.fileUrl);
+          setLocalAudioNameA(song.title);
+          setDeckTrackA(syntheticTrack);
+          setManualTrackA(syntheticTrack);
+          setIsEjectedA(false);
+          setPlaybackSecondsA(0);
+          playbackSecondsARef.current = 0;
+          if (audioRefA.current) {
+            audioRefA.current.src = song.fileUrl;
+            audioRefA.current.currentTime = 0;
+            if (shouldAutoPlay) {
+              unlockAudioA();
+              setCrossfaderValue(-100);
+              setIsPlayingA(true);
+              isPlayingARef.current = true;
+              audioRefA.current.play().catch(() => {});
+              onPlaybackControl?.("PLAY", "A", {
+                currentTime: 0,
+                duration: song.durationSeconds || 0,
+                trackTitle: song.title,
+                trackArtist: song.artist?.name || "Biblioteca",
+                fileUrl: song.fileUrl,
+                isVideo,
+              });
+            } else {
+              setIsPlayingA(false);
+              isPlayingARef.current = false;
+              audioRefA.current.pause();
+            }
+          }
+        } else {
+          setIsVideoA(false);
+          loadTrackIntoDeckA(syntheticTrack, null, null, true, shouldAutoPlay);
+        }
+      } else {
+        if (song.fileUrl) {
+          const isVideo = Boolean(song.fileUrl.match(/\.(mp4|webm|mov|m4v|mkv)/i));
+          setIsVideoB(isVideo);
+          setDeckModeB("native");
+          setLocalAudioUrlB(song.fileUrl);
+          setLocalAudioNameB(song.title);
+          setDeckTrackB(syntheticTrack);
+          setManualTrackB(syntheticTrack);
+          setIsEjectedB(false);
+          setPlaybackSecondsB(0);
+          playbackSecondsBRef.current = 0;
+          if (audioRefB.current) {
+            audioRefB.current.src = song.fileUrl;
+            audioRefB.current.currentTime = 0;
+            if (shouldAutoPlay) {
+              unlockAudioB();
+              setCrossfaderValue(100);
+              setIsPlayingB(true);
+              isPlayingBRef.current = true;
+              audioRefB.current.play().catch(() => {});
+              onPlaybackControl?.("PLAY", "B", {
+                currentTime: 0,
+                duration: song.durationSeconds || 0,
+                trackTitle: song.title,
+                trackArtist: song.artist?.name || "Biblioteca",
+                fileUrl: song.fileUrl,
+                isVideo,
+              });
+            } else {
+              setIsPlayingB(false);
+              isPlayingBRef.current = false;
+              audioRefB.current.pause();
+            }
+          }
+        } else {
+          setIsVideoB(false);
+          loadTrackIntoDeckB(syntheticTrack, null, null, true, shouldAutoPlay);
+        }
+      }
+
+      showFeedback(
+        "success",
+        `📚 ${genreLabel} ➔ Deck ${targetDeck}: "${song.title}"${shouldAutoPlay ? " (Reproduciendo)" : ""}`
+      );
+    },
+    [onPlaybackControl, setCrossfaderValue, showFeedback]
+  );
+
+  const playNextAutoLibraryTrack = useCallback(
+    (preferredDeck?: "A" | "B"): boolean => {
+      const picked = pickNextLibrarySong();
+      if (!picked) {
+        showFeedback("info", "📚 No hay pistas disponibles en la Biblioteca para el género seleccionado.");
+        return false;
+      }
+      const targetDeck = preferredDeck || determineFreeDeck("AUTO");
+      loadAndAutoPlayLibrarySong(picked, targetDeck, true);
+      return true;
+    },
+    [pickNextLibrarySong, loadAndAutoPlayLibrarySong, showFeedback]
+  );
+
+  useEffect(() => {
+    playNextAutoLibraryRef.current = playNextAutoLibraryTrack;
+  }, [playNextAutoLibraryTrack]);
+
+  // Botón manual / inicio inteligente: si hay pedido de cliente prioriza el pedido; si no, reproduce de la biblioteca
+  const handleStartOrNextAutoDj = useCallback(async () => {
+    webDjEngine.unlock();
+    if (!isAutoPlayMode && onToggleAutoPlay) {
+      await onToggleAutoPlay();
+    }
+    if (queueRef.current.length > 0) {
+      showFeedback("info", "🔥 Priorizando pedido de cliente en cola...");
+      await onNextTrackRef.current?.();
+      return;
+    }
+    if (pendingRequestsRef.current.length > 0 && onAcceptRequestRef.current) {
+      const firstPending = pendingRequestsRef.current[0];
+      showFeedback("info", "🔥 Aceptando y priorizando pedido de cliente...");
+      await onAcceptRequestRef.current(firstPending.id);
+      setTimeout(() => onNextTrackRef.current?.(), 350);
+      return;
+    }
+    const targetDeck: "A" | "B" =
+      isPlayingARef.current || isPlayingA ? "B" : isPlayingBRef.current || isPlayingB ? "A" : "A";
+    // Si una bandeja ya está sonando y el DJ presiona "Siguiente", pausar la actual para pasar directo
+    if (targetDeck === "B" && (isPlayingARef.current || isPlayingA)) {
+      isPlayingARef.current = false;
+      setIsPlayingA(false);
+      if (iframeRefA.current) sendPlayerCommand(iframeRefA.current, "pauseVideo");
+      if (audioRefA.current) audioRefA.current.pause();
+    } else if (targetDeck === "A" && (isPlayingBRef.current || isPlayingB)) {
+      isPlayingBRef.current = false;
+      setIsPlayingB(false);
+      if (iframeRefB.current) sendPlayerCommand(iframeRefB.current, "pauseVideo");
+      if (audioRefB.current) audioRefB.current.pause();
+    }
+    playNextAutoLibraryTrack(targetDeck);
+  }, [isAutoPlayMode, onToggleAutoPlay, isPlayingA, isPlayingB, playNextAutoLibraryTrack, showFeedback]);
+
   // ==================== ACCIONES DE PEDIDOS Y COLA EN CABINA (CABINA FIJADA) ====================
   const handleModalAcceptRequest = async (requestId: string) => {
     setOrderActionLoadingId(requestId);
@@ -4696,6 +5071,115 @@ export default function VirtualDjConsole({
           </div>
         </div>
       </div>
+
+      {/* BARRA DE EJECUCIÓN AUTOMÁTICA DE BIBLIOTECA (ALEATORIO O GÉNERO + PRIORIDAD PEDIDOS) */}
+      {!personalMode && (
+        <div className="px-4 sm:px-5 py-2.5 bg-gradient-to-r from-zinc-950 via-purple-950/25 to-zinc-950 border-b border-zinc-800/80 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Toggle Auto-Biblioteca */}
+            <button
+              type="button"
+              onClick={() => {
+                const next = !autoLibraryEnabled;
+                setAutoLibraryEnabled(next);
+                showFeedback(
+                  "info",
+                  next
+                    ? `📚 Auto-Biblioteca ACTIVADA (${autoLibraryGenre === "RANDOM" ? "Modo Aleatorio" : `Género: ${autoLibraryGenre}`})`
+                    : "📚 Auto-Biblioteca desactivada (solo reproducirá pedidos de cola)"
+                );
+              }}
+              className={`px-3 py-1.5 rounded-xl text-[11px] font-black flex items-center gap-1.5 border transition-all cursor-pointer ${
+                autoLibraryEnabled
+                  ? "bg-emerald-950/80 text-emerald-300 border-emerald-500/60 shadow-sm shadow-emerald-900/40"
+                  : "bg-zinc-900 text-zinc-400 border-zinc-700 hover:text-white"
+              }`}
+              title="Al terminar los pedidos de clientes en Auto-Play, continuar automáticamente con canciones de la Biblioteca"
+            >
+              <Shuffle className={`w-3.5 h-3.5 ${autoLibraryEnabled ? "text-emerald-400" : "text-zinc-500"}`} />
+              <span>Auto-Biblioteca:</span>
+              <span className={autoLibraryEnabled ? "text-white" : "text-zinc-500"}>
+                {autoLibraryEnabled ? "ON" : "OFF"}
+              </span>
+            </button>
+
+            {/* Selector Aleatorio vs Género Específico */}
+            <div className="flex items-center gap-1.5 bg-zinc-900/90 border border-zinc-700/80 rounded-xl px-2.5 py-1">
+              <Music className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <select
+                value={autoLibraryGenre}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setAutoLibraryGenre(val);
+                  showFeedback(
+                    "info",
+                    val === "RANDOM"
+                      ? "🎲 Auto-Biblioteca configurada en modo Aleatorio (toda la biblioteca)"
+                      : `🎵 Auto-Biblioteca filtrada por género: ${val}`
+                  );
+                }}
+                className="bg-transparent text-xs font-bold text-white focus:outline-none cursor-pointer pr-1 max-w-[210px]"
+                title="Elegir reproducción aleatoria o un género específico de la biblioteca"
+              >
+                <option value="RANDOM" className="bg-zinc-900 text-white">
+                  🎲 Aleatorio (Toda la Biblioteca · {autoLibrarySongs.length})
+                </option>
+                {autoLibraryGenres.map((g) => (
+                  <option key={g.name} value={g.name} className="bg-zinc-900 text-white">
+                    🎵 {g.name} ({g.count})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Botón Iniciar / Siguiente Auto-DJ */}
+            <button
+              type="button"
+              onClick={handleStartOrNextAutoDj}
+              disabled={loadingAutoLibrary || (autoLibrarySongs.length === 0 && queue.length === 0 && pendingRequests.length === 0)}
+              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-fuchsia-600 hover:from-amber-400 hover:to-fuchsia-500 disabled:opacity-40 text-white text-[11px] font-black flex items-center gap-1.5 cursor-pointer shadow-md active:scale-95 transition-all"
+              title="Activa Auto-Play y reproduce el siguiente tema (prioriza pedidos de clientes; si no hay, toma de la Biblioteca)"
+            >
+              <SkipForward className="w-3.5 h-3.5" />
+              <span>
+                {!isPlayingA && !isPlayingB
+                  ? "▶ Iniciar Auto-DJ"
+                  : queue.length > 0
+                  ? "Siguiente (Pedido Cliente)"
+                  : "Siguiente de Biblioteca"}
+              </span>
+            </button>
+          </div>
+
+          {/* Indicador de Prioridad en Vivo */}
+          <div className="flex items-center gap-2 text-[11px]">
+            {queue.length > 0 || pendingRequests.length > 0 ? (
+              <span className="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 font-bold flex items-center gap-1.5">
+                <Flame className="w-3.5 h-3.5 text-amber-400 animate-pulse shrink-0" />
+                <span>
+                  Prioridad: {queue.length + pendingRequests.length} pedido{queue.length + pendingRequests.length > 1 ? "s" : ""} de clientes primero
+                </span>
+              </span>
+            ) : isAutoPlayMode && autoLibraryEnabled ? (
+              <span className="px-2.5 py-1 rounded-full bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 font-bold flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                <span>
+                  Cola vacía ➔ Biblioteca ({autoLibraryGenre === "RANDOM" ? "Aleatorio" : autoLibraryGenre})
+                </span>
+              </span>
+            ) : !isAutoPlayMode && onToggleAutoPlay ? (
+              <button
+                type="button"
+                onClick={() => onToggleAutoPlay()}
+                className="px-2.5 py-1 rounded-full bg-zinc-900 hover:bg-emerald-950/60 border border-zinc-700 hover:border-emerald-500/50 text-zinc-300 hover:text-emerald-300 font-bold flex items-center gap-1.5 cursor-pointer transition-all"
+              >
+                <Zap className="w-3 h-3 text-amber-400" />
+                <span>Activar Auto-Play para ejecución continua</span>
+              </button>
+            ) : null}
+          </div>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* 1. DUAL BEAT-WAVEFORM & PHASE METER (BPM & BEAT MATCHING GRID)            */}
