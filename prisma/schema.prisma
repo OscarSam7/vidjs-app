@@ -2125,9 +2125,10 @@ model EventPromotionSubmission {
   city                  String?
   mapUrl                String?   // Enlace GPS / Google Maps (opcional)
   description           String?   @db.Text
-  bannerUrl        String?
-  ticketPriceLabel String?   // Ej: "Gs. 50.000" o "Entrada Libre"
-  planCode         String    @default("CAROUSEL_7D") // STANDARD, CAROUSEL_7D, FULL_PROMO_15D
+  bannerUrl             String?
+  ticketPriceLabel      String?   // Ej: "Gs. 50.000" o "Entrada Libre"
+  ticketTiersJson       String?   @db.Text // JSON con múltiples opciones de precios/sectores [{ name, priceGs, quantity, description }]
+  planCode              String    @default("CAROUSEL_7D") // STANDARD, CAROUSEL_7D, FULL_PROMO_15D
   amountCents      Int       @default(350000)
   currency         String    @default("PYG")
   paymentMethod    String    @default("TRANSFER") // TRANSFER, QR_PAGOS, PIX

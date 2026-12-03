@@ -374,18 +374,45 @@ export async function GET(req: NextRequest) {
               { icon: "📍", label: promo.locationName },
               { icon: "🔥", label: promo.eventType || "Evento Destacado" },
             ],
-            tiers: [
-              {
-                id: `promo-tier-${promo.id}`,
-                name: "ENTRADA GENERAL QR",
-                code: "GENERAL-QR",
-                price: unitPrice,
-                formattedPrice: promo.ticketPriceLabel || `Gs. ${unitPrice.toLocaleString("es-PY")}`,
-                available: 300,
-                colorHex: "#8B5CF6",
-                description: `Acceso oficial con QR criptográfico para ${promo.eventName}`,
-              },
-            ],
+            tiers: (() => {
+              let parsedTiers: Array<{ name: string; priceGs: number; quantity?: number; description?: string }> = [];
+              if (promo.ticketTiersJson) {
+                try {
+                  const arr = JSON.parse(promo.ticketTiersJson);
+                  if (Array.isArray(arr) && arr.length > 0) {
+                    parsedTiers = arr;
+                  }
+                } catch {}
+              }
+              if (parsedTiers.length > 0) {
+                const palette = ["#8B5CF6", "#F59E0B", "#EC4899", "#10B981", "#3B82F6", "#06B6D4"];
+                return parsedTiers.map((t, idx) => {
+                  const price = Math.max(0, Number(t.priceGs) || 0);
+                  return {
+                    id: `promo-tier-${promo.id}-${idx}`,
+                    name: t.name.toUpperCase(),
+                    code: `TIER-${idx + 1}`,
+                    price,
+                    formattedPrice: price > 0 ? `Gs. ${price.toLocaleString("es-PY")}` : "Entrada Libre",
+                    available: t.quantity && t.quantity > 0 ? t.quantity : 200,
+                    colorHex: palette[idx % palette.length],
+                    description: t.description || `Acceso oficial con QR para ${promo.eventName}`,
+                  };
+                });
+              }
+              return [
+                {
+                  id: `promo-tier-${promo.id}`,
+                  name: "ENTRADA GENERAL QR",
+                  code: "GENERAL-QR",
+                  price: unitPrice,
+                  formattedPrice: promo.ticketPriceLabel || `Gs. ${unitPrice.toLocaleString("es-PY")}`,
+                  available: 300,
+                  colorHex: "#8B5CF6",
+                  description: `Acceso oficial con QR criptográfico para ${promo.eventName}`,
+                },
+              ];
+            })(),
             faq: [
               {
                 question: "¿Cómo recibo mis entradas?",

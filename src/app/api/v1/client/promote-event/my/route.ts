@@ -45,6 +45,17 @@ const editSchema = z.object({
   description: z.string().max(1000).optional().nullable(),
   bannerUrl: z.string().optional().nullable(),
   ticketPriceLabel: z.string().max(80).optional().nullable(),
+  ticketTiers: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(80),
+        priceGs: z.number().int().min(0).max(50000000),
+        quantity: z.number().int().min(1).max(100000).optional(),
+        description: z.string().max(180).optional(),
+      })
+    )
+    .max(15)
+    .optional(),
 });
 
 // GET: Auto-vincular publicaciones que coincidan con el email/WhatsApp del cliente registrado y devolver sus publicaciones
@@ -226,6 +237,31 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "La fecha del evento no es válida" }, { status: 400 });
     }
 
+    const cleanTiers =
+      d.ticketTiers !== undefined
+        ? d.ticketTiers
+            .map((t) => ({
+              name: t.name.trim(),
+              priceGs: Math.max(0, Math.round(t.priceGs || 0)),
+              quantity: t.quantity && t.quantity > 0 ? t.quantity : 200,
+              description: t.description?.trim() || undefined,
+            }))
+            .filter((t) => t.name.length > 0)
+        : undefined;
+
+    const paidPrices = cleanTiers ? cleanTiers.map((t) => t.priceGs).filter((p) => p > 0) : [];
+    const minPaidPrice = paidPrices.length > 0 ? Math.min(...paidPrices) : 0;
+    const autoPriceLabel =
+      cleanTiers && cleanTiers.length > 0
+        ? cleanTiers.length === 1
+          ? cleanTiers[0].priceGs > 0
+            ? `${cleanTiers[0].name} · Gs. ${cleanTiers[0].priceGs.toLocaleString("es-PY")}`
+            : `${cleanTiers[0].name} (Gratis)`
+          : minPaidPrice > 0
+          ? `Desde Gs. ${minPaidPrice.toLocaleString("es-PY")} (${cleanTiers.length} opciones)`
+          : "Entrada Libre"
+        : undefined;
+
     // Actualización atómica para garantizar que nunca se supere maxEdits incluso con doble clic
     const result = await prisma.eventPromotionSubmission.updateMany({
       where: {
@@ -250,7 +286,19 @@ export async function PATCH(req: NextRequest) {
         description: d.description !== undefined ? d.description?.trim() || null : existing.description,
         bannerUrl: d.bannerUrl !== undefined ? d.bannerUrl?.trim() || null : existing.bannerUrl,
         ticketPriceLabel:
-          d.ticketPriceLabel !== undefined ? d.ticketPriceLabel?.trim() || null : existing.ticketPriceLabel,
+          autoPriceLabel !== undefined
+            ? autoPriceLabel
+            : d.ticketPriceLabel !== undefined
+            ? d.ticketPriceLabel?.trim() || null
+            : existing.ticketPriceLabel,
+        ticketTiersJson:
+          cleanTiers !== undefined
+            ? cleanTiers.length > 0
+              ? JSON.stringify(cleanTiers)
+              : null
+            : existing.ticketTiersJson,
+        ticketUnitPrice:
+          cleanTiers !== undefined && minPaidPrice > 0 ? minPaidPrice : existing.ticketUnitPrice,
         editCount: { increment: 1 },
       },
     });

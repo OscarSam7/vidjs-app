@@ -36,6 +36,7 @@ export interface PromotedSubmission {
   description: string | null;
   bannerUrl: string | null;
   ticketPriceLabel: string | null;
+  ticketTiersJson?: string | null;
   planCode: string;
   amountCents: number;
   currency: string;
@@ -562,6 +563,32 @@ export function PromotedEventsManager({ onPendingCountChange }: PromotedEventsMa
                         </a>
                       )}
                     </div>
+
+                    {(() => {
+                      if (!s.ticketTiersJson) return null;
+                      try {
+                        const tiers = JSON.parse(s.ticketTiersJson);
+                        if (!Array.isArray(tiers) || tiers.length === 0) return null;
+                        return (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            {tiers.map((t: any, idx: number) => (
+                              <span
+                                key={idx}
+                                className="px-2 py-0.5 rounded-lg bg-purple-950/50 border border-purple-500/30 text-[10px] font-bold text-purple-200"
+                              >
+                                🎟️ {t.name}:{" "}
+                                {Number(t.priceGs) > 0
+                                  ? `Gs. ${Number(t.priceGs).toLocaleString("es-PY")}`
+                                  : "Gratis"}
+                                {t.quantity ? ` (${t.quantity}u)` : ""}
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      } catch {
+                        return null;
+                      }
+                    })()}
                   </div>
                 </div>
 

@@ -55,6 +55,17 @@ const submitSchema = z.object({
   description: z.string().optional(),
   bannerUrl: z.string().optional(),
   ticketPriceLabel: z.string().optional(),
+  ticketTiers: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(80),
+        priceGs: z.number().int().min(0).max(50000000),
+        quantity: z.number().int().min(1).max(100000).optional(),
+        description: z.string().max(180).optional(),
+      })
+    )
+    .max(15)
+    .optional(),
   planCode: z.enum(["STANDARD", "CAROUSEL_7D", "FULL_PROMO_15D"]).default("CAROUSEL_7D"),
   paymentMethod: z.enum(["TRANSFER", "QR_PAGOS", "PIX"]).default("TRANSFER"),
   paymentReference: z.string().min(2, "Ingresa el número de comprobante o referencia de pago"),
@@ -107,6 +118,30 @@ export async function POST(req: NextRequest) {
     const featuredUntil = new Date(Date.now() + plan.days * 24 * 60 * 60 * 1000);
     const clientSession = await getCurrentClientSession().catch(() => null);
 
+    const cleanTiers = (d.ticketTiers || [])
+      .map((t) => ({
+        name: t.name.trim(),
+        priceGs: Math.max(0, Math.round(t.priceGs || 0)),
+        quantity: t.quantity && t.quantity > 0 ? t.quantity : 200,
+        description: t.description?.trim() || undefined,
+      }))
+      .filter((t) => t.name.length > 0);
+
+    const paidPrices = cleanTiers.map((t) => t.priceGs).filter((p) => p > 0);
+    const minPaidPrice = paidPrices.length > 0 ? Math.min(...paidPrices) : 0;
+    const computedUnitPrice = d.ticketUnitPrice || minPaidPrice || 0;
+    const computedPriceLabel =
+      d.ticketPriceLabel?.trim() ||
+      (cleanTiers.length === 0
+        ? null
+        : cleanTiers.length === 1
+        ? cleanTiers[0].priceGs > 0
+          ? `${cleanTiers[0].name} · Gs. ${cleanTiers[0].priceGs.toLocaleString("es-PY")}`
+          : `${cleanTiers[0].name} (Gratis)`
+        : minPaidPrice > 0
+        ? `Desde Gs. ${minPaidPrice.toLocaleString("es-PY")} (${cleanTiers.length} opciones)`
+        : "Entrada Libre");
+
     const created = await prisma.eventPromotionSubmission.create({
       data: {
         claimedByClientId: clientSession?.sub || null,
@@ -125,7 +160,8 @@ export async function POST(req: NextRequest) {
           : null,
         description: d.description?.trim() || null,
         bannerUrl: d.bannerUrl?.trim() || null,
-        ticketPriceLabel: d.ticketPriceLabel?.trim() || null,
+        ticketPriceLabel: computedPriceLabel,
+        ticketTiersJson: cleanTiers.length > 0 ? JSON.stringify(cleanTiers) : null,
         planCode: plan.code,
         amountCents: plan.priceGs,
         currency: "PYG",
@@ -136,7 +172,7 @@ export async function POST(req: NextRequest) {
         featuredUntil,
         enableQrTickets: Boolean(d.enableQrTickets),
         ticketBillingMode: d.ticketBillingMode || "FIXED",
-        ticketUnitPrice: d.ticketUnitPrice || 0,
+        ticketUnitPrice: computedUnitPrice,
         ticketFeeAmount:
           d.enableQrTickets && d.ticketBillingMode === "PER_TICKET_GS"
             ? 3000
