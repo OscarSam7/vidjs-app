@@ -64,6 +64,7 @@ const DevicePairModal = dynamic(
   { ssr: false }
 );
 import { EditPromotedEventModal, type MyPromotedSubmission } from "@/components/client/EditPromotedEventModal";
+import { PromotedEventFinancePanel } from "@/components/client/PromotedEventFinancePanel";
 
 interface ClientProfile {
   id: string;
@@ -249,6 +250,7 @@ export default function ClientSuperApp() {
   const [isPairPcOpen, setIsPairPcOpen] = useState(false);
   const [isPromoteModalOpen, setIsPromoteModalOpen] = useState(false);
   const [myPromotedEvents, setMyPromotedEvents] = useState<MyPromotedSubmission[]>([]);
+  const [financePanelSub, setFinancePanelSub] = useState<MyPromotedSubmission | null>(null);
   const [loadingMyPromoted, setLoadingMyPromoted] = useState(false);
   const [editingPromoted, setEditingPromoted] = useState<MyPromotedSubmission | null>(null);
   const [claimTrackingCode, setClaimTrackingCode] = useState("");
@@ -2093,7 +2095,14 @@ export default function ClientSuperApp() {
                               </div>
                             </div>
 
-                            <div className="shrink-0">
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => setFinancePanelSub(sub)}
+                                className="px-3.5 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/45 text-emerald-200 text-xs font-black cursor-pointer shadow-md transition"
+                              >
+                                📊 Finanzas, Entradas &amp; QR
+                              </button>
                               {remaining > 0 ? (
                                 <button
                                   type="button"
@@ -2383,6 +2392,15 @@ export default function ClientSuperApp() {
           showToast("success", "✅ Cambios guardados. Tu edición única fue registrada.");
         }}
       />
+
+      {/* Panel Financiero, Cobros, Efectivo Manual y Escáner QR de Puerta del Organizador */}
+      {financePanelSub && (
+        <PromotedEventFinancePanel
+          submissionId={financePanelSub.id}
+          eventName={financePanelSub.eventName}
+          onClose={() => setFinancePanelSub(null)}
+        />
+      )}
 
       {/* Modal de Confirmación de Presencia (RSVP) para Fiestas Privadas / Cumpleaños */}
       <PartyRsvpModal

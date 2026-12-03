@@ -1004,6 +1004,56 @@ export default function PublicEventLaunchPage({
                 })}
               </div>
 
+              {/* Datos de Cobro del Organizador (Transferencia, QR, PIX) */}
+              {event?.payoutSettings &&
+                (event.payoutSettings.bankName ||
+                  event.payoutSettings.bankAccount ||
+                  event.payoutSettings.bankAlias ||
+                  event.payoutSettings.qrImageUrl ||
+                  event.payoutSettings.qrAlias ||
+                  event.payoutSettings.pixKey) && (
+                  <div className="p-3.5 rounded-2xl bg-[#080F1F] border border-emerald-500/35 space-y-2.5">
+                    <div className="text-[11px] font-black uppercase tracking-wider text-emerald-300">
+                      💳 Medios de Cobro del Organizador
+                    </div>
+                    {(event.payoutSettings.bankName || event.payoutSettings.bankAccount || event.payoutSettings.bankAlias) && (
+                      <div className="text-[11px] text-slate-300 space-y-0.5 bg-white/[0.03] p-2.5 rounded-xl border border-white/5">
+                        <div className="font-bold text-white">🏦 Transferencia / SIPAP</div>
+                        {event.payoutSettings.bankName && <div>Banco: {event.payoutSettings.bankName}</div>}
+                        {event.payoutSettings.bankAccount && <div>Cuenta: <span className="font-mono text-white">{event.payoutSettings.bankAccount}</span></div>}
+                        {event.payoutSettings.bankHolder && <div>Titular: {event.payoutSettings.bankHolder}</div>}
+                        {event.payoutSettings.bankDocument && <div>CI/RUC: {event.payoutSettings.bankDocument}</div>}
+                        {event.payoutSettings.bankAlias && <div>Alias: <span className="font-mono text-emerald-300">{event.payoutSettings.bankAlias}</span></div>}
+                      </div>
+                    )}
+                    {(event.payoutSettings.qrImageUrl || event.payoutSettings.qrAlias) && (
+                      <div className="text-[11px] text-slate-300 space-y-1.5 bg-white/[0.03] p-2.5 rounded-xl border border-white/5">
+                        <div className="font-bold text-white">📱 Pago con QR</div>
+                        {event.payoutSettings.qrAlias && <div>{event.payoutSettings.qrAlias}</div>}
+                        {event.payoutSettings.qrImageUrl && (
+                          <img
+                            src={event.payoutSettings.qrImageUrl}
+                            alt="QR de Cobro del Organizador"
+                            className="w-32 h-32 rounded-xl bg-white p-1.5 object-contain mx-auto"
+                          />
+                        )}
+                      </div>
+                    )}
+                    {event.payoutSettings.pixKey && (
+                      <div className="text-[11px] text-slate-300 space-y-0.5 bg-white/[0.03] p-2.5 rounded-xl border border-white/5">
+                        <div className="font-bold text-white">⚡ PIX (Brasil / Frontera)</div>
+                        <div>Chave PIX: <span className="font-mono text-cyan-300">{event.payoutSettings.pixKey}</span></div>
+                        {event.payoutSettings.pixHolder && <div>Titular: {event.payoutSettings.pixHolder}</div>}
+                      </div>
+                    )}
+                    {event.payoutSettings.paymentNotes && (
+                      <p className="text-[10px] text-slate-400 italic">
+                        {event.payoutSettings.paymentNotes}
+                      </p>
+                    )}
+                  </div>
+                )}
+
               {/* Order Summary & Checkout Trigger */}
               {totalTicketCount > 0 ? (
                 <div className="pt-3 border-t border-[#263858] space-y-3 animate-fadeIn">
@@ -1187,6 +1237,42 @@ export default function PublicEventLaunchPage({
         }))}
         totalAmount={totalAmount}
         onTicketPurchased={(tickets) => {
+          if (
+            typeof event?.code === "string" &&
+            event.code.toUpperCase().startsWith("PROMO-") &&
+            Array.isArray(tickets) &&
+            tickets.length > 0
+          ) {
+            const first = tickets[0] as any;
+            const grouped = new Map<string, { tierName: string; unitPriceGs: number; quantity: number }>();
+            for (const tk of tickets as any[]) {
+              const name = tk.tierName || "Entrada General";
+              const prev = grouped.get(name) || {
+                tierName: name,
+                unitPriceGs: Number(tk.tierPrice || tk.price || 0),
+                quantity: 0,
+              };
+              prev.quantity += 1;
+              grouped.set(name, prev);
+            }
+            for (const item of grouped.values()) {
+              fetch("/api/v1/events/promoted-tickets", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  submissionId: event.id,
+                  buyerName: first.buyerName || "Comprador Web",
+                  buyerPhone: first.buyerPhone || "0000000",
+                  buyerDocument: first.buyerDoc || "",
+                  tierName: item.tierName,
+                  unitPriceGs: item.unitPriceGs,
+                  quantity: item.quantity,
+                  paymentMethod: "TRANSFER",
+                  paymentReference: first.id || "",
+                }),
+              }).catch(() => {});
+            }
+          }
           setTierCounts({});
         }}
       />

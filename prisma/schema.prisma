@@ -2146,11 +2146,41 @@ model EventPromotionSubmission {
   claimedByClientId     String?
   editCount             Int       @default(0)
   maxEdits              Int       @default(1)
+  // Datos de cobro configurados por el organizador (Transferencia, QR, PIX, Efectivo)
+  payoutSettingsJson    String?   @db.Text
   createdAt             DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  updatedAt             DateTime  @updatedAt
+
+  tickets               PromotedEventTicket[]
 
   @@index([status, featuredUntil])
   @@index([createdAt])
+}
+
+// 57B. Entradas QR emitidas para Eventos Promocionados (Online o Efectivo Manual)
+model PromotedEventTicket {
+  id               String                   @id @default(cuid())
+  submissionId     String
+  submission       EventPromotionSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  qrCode           String                   @unique
+  buyerName        String
+  buyerPhone       String?
+  buyerDocument    String?
+  tierName         String                   @default("General")
+  unitPriceGs      Int                      @default(0)
+  quantity         Int                      @default(1)
+  totalGs          Int                      @default(0)
+  paymentMethod    String                   @default("TRANSFER") // TRANSFER, QR, PIX, CASH
+  paymentStatus    String                   @default("PENDING_PAYMENT") // PENDING_PAYMENT, PAID, CANCELLED
+  source           String                   @default("ONLINE") // ONLINE, MANUAL_CASH
+  paymentReference String?
+  checkedInAt      DateTime?
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
+
+  @@index([submissionId, createdAt])
+  @@index([qrCode])
+  @@index([paymentStatus])
 }
 
 // 58. Confirmaciones de Presencia (RSVP) para Fiestas Privadas / Cumpleaños (Plan Amigos)

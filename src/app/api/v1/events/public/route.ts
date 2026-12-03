@@ -30,6 +30,19 @@ export interface PublicEventItem {
   allowPlusOne?: boolean;
   partyVisibility?: "PUBLIC" | "PRIVATE";
   tenantSlug?: string;
+  payoutSettings?: {
+    bankName?: string;
+    bankAccount?: string;
+    bankHolder?: string;
+    bankDocument?: string;
+    bankAlias?: string;
+    qrImageUrl?: string;
+    qrAlias?: string;
+    pixKey?: string;
+    pixHolder?: string;
+    allowCashManual?: boolean;
+    paymentNotes?: string;
+  } | null;
   tiers: {
     id: string;
     name: string;
@@ -356,6 +369,14 @@ export async function GET(req: NextRequest) {
             address: `${promo.locationName}${promo.city ? `, ${promo.city}` : ""}`,
             city: promo.city || "Asunción",
             mapUrl: promo.mapUrl || null,
+            payoutSettings: (() => {
+              if (!promo.payoutSettingsJson) return null;
+              try {
+                return JSON.parse(promo.payoutSettingsJson);
+              } catch {
+                return null;
+              }
+            })(),
             startsAt: promo.eventDate.toISOString(),
             endsAt: null,
             timeSchedule: formattedDate,
