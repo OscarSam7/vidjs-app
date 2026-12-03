@@ -16,7 +16,12 @@ import {
   Zap,
 } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import { PLAN_GROUP_MATRIX } from "@/lib/billing/plan-modules";
+import {
+  ALL_SERVICE_MODULE_IDS,
+  PLAN_GROUP_MATRIX,
+  ServiceModuleId,
+} from "@/lib/billing/plan-modules";
+import { ModularServicesPicker } from "@/components/billing/ModularServicesPicker";
 
 interface PlanItem {
   id: string;
@@ -78,20 +83,65 @@ export default function SubscriptionPage() {
   const [data, setData] = useState<BillingData | null>(null);
   const [loading, setLoading] = useState(true);
   const [changingPlan, setChangingPlan] = useState<string | null>(null);
+  const [selectedModules, setSelectedModules] = useState<ServiceModuleId[]>(ALL_SERVICE_MODULE_IDS);
+  const [isModularMode, setIsModularMode] = useState(false);
+  const [savingModules, setSavingModules] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
   const fetchBilling = async () => {
     try {
       setLoading(true);
-      const res = await fetch("/api/v1/billing");
+      const [res, modRes] = await Promise.all([
+        fetch("/api/v1/billing"),
+        fetch("/api/v1/billing/modules", { cache: "no-store" }),
+      ]);
       if (res.ok) {
         const json = await res.json();
         setData(json.data);
+      }
+      if (modRes.ok) {
+        const modJson = await modRes.json();
+        if (modJson?.success && modJson.data) {
+          setIsModularMode(Boolean(modJson.data.isModularMode));
+          if (Array.isArray(modJson.data.enabledModules) && modJson.data.enabledModules.length > 0) {
+            setSelectedModules(modJson.data.enabledModules);
+          }
+        }
       }
     } catch (err) {
       console.error("Error al cargar facturación:", err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSaveModules = async (modulesToSave: ServiceModuleId[] | null) => {
+    setSavingModules(true);
+    try {
+      const res = await fetch("/api/v1/billing/modules", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabledModules: modulesToSave }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json?.error?.message || "No se pudo guardar la configuración modular.");
+      }
+      setFeedback({
+        type: "success",
+        text: `${json.message}. Actualizando menú lateral...`,
+      });
+      setTimeout(() => {
+        window.location.reload();
+      }, 650);
+    } catch (err: any) {
+      setFeedback({
+        type: "error",
+        text: err?.message || "Error al guardar los servicios seleccionados.",
+      });
+      setTimeout(() => setFeedback(null), 4000);
+    } finally {
+      setSavingModules(false);
     }
   };
 
@@ -203,6 +253,19 @@ export default function SubscriptionPage() {
             <span>{feedback.text}</span>
           </div>
         )}
+      </div>
+
+      {/* 1.5. Contratación Modular a Medida (Opción A: 100% Checks Libres) */}
+      <div className="p-5 sm:p-6 rounded-2xl bg-zinc-900/75 border border-purple-500/30 shadow-xl">
+        <ModularServicesPicker
+          selectedModules={selectedModules}
+          onChange={setSelectedModules}
+          showPricing={true}
+          saving={savingModules}
+          isModularMode={isModularMode}
+          onSave={() => handleSaveModules(selectedModules)}
+          onResetStandard={() => handleSaveModules(null)}
+        />
       </div>
 
       {/* 2. Medidores de Capacidad y Cuotas de Recursos */}

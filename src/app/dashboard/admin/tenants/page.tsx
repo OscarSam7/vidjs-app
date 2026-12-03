@@ -32,6 +32,11 @@ import {
   Megaphone
 } from "lucide-react";
 import { PromotedEventsManager } from "@/components/admin/PromotedEventsManager";
+import {
+  ALL_SERVICE_MODULE_IDS,
+  SERVICE_MODULES,
+  ServiceModuleId,
+} from "@/lib/billing/plan-modules";
 
 interface TenantData {
   id: string;
@@ -40,6 +45,7 @@ interface TenantData {
   status: "ACTIVE" | "PENDING_APPROVAL" | "SUSPENDED" | string;
   logoUrl: string | null;
   serviceType: string;
+  enabledModules?: ServiceModuleId[] | null;
   createdAt: string;
   owner: {
     id: string;
@@ -558,6 +564,76 @@ export default function SuperAdminTenantsPage() {
                       <div className="flex items-center gap-1.5 text-zinc-500 font-mono text-[11px]">
                         <Calendar className="w-3.5 h-3.5" />
                         <span>Alta: {new Date(tenant.createdAt).toLocaleDateString()}</span>
+                      </div>
+                    </div>
+
+                    {/* Módulos / Servicios Activos por Check (Control Super Admin) */}
+                    <div className="pt-2 border-t border-zinc-800/70 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400">
+                          Servicios Activos por Check ({tenant.enabledModules ? `${tenant.enabledModules.length}/7 a medida` : "Plan estándar completo"}):
+                        </span>
+                        {tenant.enabledModules && (
+                          <button
+                            type="button"
+                            disabled={actionLoadingId === tenant.id}
+                            onClick={async () => {
+                              setActionLoadingId(tenant.id);
+                              try {
+                                const res = await fetch(`/api/v1/admin/tenants/${tenant.id}`, {
+                                  method: "PATCH",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ enabledModules: null }),
+                                });
+                                if (res.ok) await loadTenants();
+                              } finally {
+                                setActionLoadingId(null);
+                              }
+                            }}
+                            className="text-[10px] font-bold text-purple-300 hover:text-white cursor-pointer"
+                          >
+                            Restaurar plan estándar
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {SERVICE_MODULES.map((mod) => {
+                          const currentList = tenant.enabledModules || ALL_SERVICE_MODULE_IDS;
+                          const isEnabled = currentList.includes(mod.id);
+                          return (
+                            <button
+                              key={mod.id}
+                              type="button"
+                              disabled={actionLoadingId === tenant.id}
+                              onClick={async () => {
+                                const next = isEnabled
+                                  ? currentList.filter((m) => m !== mod.id)
+                                  : [...currentList, mod.id];
+                                if (next.length === 0) return;
+                                setActionLoadingId(tenant.id);
+                                try {
+                                  const res = await fetch(`/api/v1/admin/tenants/${tenant.id}`, {
+                                    method: "PATCH",
+                                    headers: { "Content-Type": "application/json" },
+                                    body: JSON.stringify({ enabledModules: next }),
+                                  });
+                                  if (res.ok) await loadTenants();
+                                } finally {
+                                  setActionLoadingId(null);
+                                }
+                              }}
+                              className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition cursor-pointer flex items-center gap-1 disabled:opacity-50 ${
+                                isEnabled
+                                  ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
+                                  : "bg-zinc-900 border-zinc-800 text-zinc-500 hover:text-zinc-300"
+                              }`}
+                              title={mod.name}
+                            >
+                              <span>{isEnabled ? "✓" : "+"}</span>
+                              <span>{mod.emoji} {mod.shortName}</span>
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   </div>

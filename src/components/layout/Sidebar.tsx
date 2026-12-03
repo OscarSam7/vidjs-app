@@ -55,8 +55,10 @@ import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
 import {
   PlanCode,
   PLAN_LABELS,
+  hasPathAccess,
   isPlanAtLeast,
   normalizePlanCode,
+  ServiceModuleId,
 } from "@/lib/billing/plan-modules";
 
 interface SidebarProps {
@@ -66,6 +68,7 @@ interface SidebarProps {
   tenantLogo?: string | null;
   planCode?: string;
   planName?: string;
+  enabledModules?: ServiceModuleId[] | null;
   isMobileOpen?: boolean;
   onClose?: () => void;
   isCollapsed?: boolean;
@@ -99,6 +102,7 @@ export function Sidebar({
   tenantLogo = null,
   planCode = "PRO",
   planName = "Plan Pro",
+  enabledModules = null,
   isMobileOpen = false,
   onClose,
   isCollapsed = false,
@@ -663,10 +667,15 @@ export function Sidebar({
         <nav className={cn("flex-1 overflow-y-auto space-y-1.5 py-2", collapsed ? "px-1.5" : "px-3")}>
           {groups.map((group) => {
             const GroupIcon = group.icon;
-            const groupUnlocked = isPlanAtLeast(activePlan, group.requiredPlan);
             const visibleItems = group.items.filter(
               (it) => !it.allowedRoles || it.allowedRoles.includes(role)
             );
+            const groupUnlocked =
+              Array.isArray(enabledModules) && enabledModules.length > 0
+                ? group.href
+                  ? hasPathAccess(activePlan, enabledModules, group.href, role)
+                  : visibleItems.some((it) => hasPathAccess(activePlan, enabledModules, it.href, role))
+                : isPlanAtLeast(activePlan, group.requiredPlan);
             // Si el grupo no tiene enlaces directos y todos sus items están restringidos para este rol, ocultar el grupo
             if (!group.href && group.items.length > 0 && visibleItems.length === 0) {
               return null;
@@ -788,7 +797,10 @@ export function Sidebar({
                   <div className="px-2 pb-2 pt-0.5 space-y-1">
                     {visibleItems.map((item) => {
                       const ItemIcon = item.icon;
-                      const isLocked = !isPlanAtLeast(activePlan, item.requiredPlan);
+                      const isLocked =
+                        Array.isArray(enabledModules) && enabledModules.length > 0
+                          ? !hasPathAccess(activePlan, enabledModules, item.href, role)
+                          : !isPlanAtLeast(activePlan, item.requiredPlan);
                       const targetHref = isLocked
                         ? `/dashboard/subscription?required=${item.requiredPlan}`
                         : item.href;

@@ -15,6 +15,19 @@ const registerSchema = z.object({
   email: z.string().email("Correo electrónico inválido"),
   password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres"),
   serviceType: z.enum(["FULL_VENUE", "AUDIO_CABINA_PRO", "KARAOKE_BAR"]).default("FULL_VENUE"),
+  enabledModules: z
+    .array(
+      z.enum([
+        "MUSIC",
+        "GASTRO",
+        "RESERVATIONS",
+        "EVENTS_ACCREDITATION",
+        "CONTEST",
+        "BEEPER",
+        "STAFF_CLUB",
+      ])
+    )
+    .optional(),
   phone: z.string().optional(),
 });
 
@@ -88,6 +101,9 @@ export async function POST(req: NextRequest) {
           status: "PENDING_APPROVAL",
           settings: JSON.stringify({
             serviceType: data.serviceType,
+            ...(data.enabledModules && data.enabledModules.length > 0
+              ? { enabledModules: Array.from(new Set(data.enabledModules)) }
+              : {}),
             registeredAt: new Date().toISOString(),
           }),
         },

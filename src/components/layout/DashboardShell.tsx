@@ -8,9 +8,10 @@ import { Sidebar } from "@/components/layout/Sidebar";
 import { Topbar, TopbarVenue } from "@/components/layout/Topbar";
 import {
   getRequiredPlanForPath,
-  isPlanAtLeast,
+  hasPathAccess,
   normalizePlanCode,
   PLAN_LABELS,
+  ServiceModuleId,
 } from "@/lib/billing/plan-modules";
 
 interface DashboardShellProps {
@@ -25,6 +26,7 @@ interface DashboardShellProps {
   venues?: TopbarVenue[];
   planCode?: string;
   planName?: string;
+  enabledModules?: ServiceModuleId[] | null;
 }
 
 export function DashboardShell({
@@ -35,6 +37,7 @@ export function DashboardShell({
   venues = [],
   planCode = "PRO",
   planName = "Plan Pro",
+  enabledModules = null,
 }: DashboardShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -77,7 +80,7 @@ export function DashboardShell({
 
   const normalizedPlan = normalizePlanCode(planCode);
   const routeRule = getRequiredPlanForPath(pathname);
-  const isRouteLocked = routeRule ? !isPlanAtLeast(normalizedPlan, routeRule.requiredPlan) : false;
+  const isRouteLocked = !hasPathAccess(normalizedPlan, enabledModules, pathname, user.role);
 
   return (
     <div
@@ -91,6 +94,7 @@ export function DashboardShell({
         tenantLogo={tenantLogo}
         planCode={normalizedPlan}
         planName={planName}
+        enabledModules={enabledModules}
         isMobileOpen={mobileMenuOpen}
         onClose={() => setMobileMenuOpen(false)}
         isCollapsed={isCollapsed}

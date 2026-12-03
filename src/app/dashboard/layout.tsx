@@ -3,6 +3,7 @@ import { Lock } from "lucide-react";
 import { getCurrentSession } from "@/lib/auth/session";
 import { prisma } from "@/lib/db/prisma";
 import { DashboardShell } from "@/components/layout/DashboardShell";
+import { normalizeServiceModules, ServiceModuleId } from "@/lib/billing/plan-modules";
 
 export default async function DashboardLayout({
   children,
@@ -25,9 +26,10 @@ export default async function DashboardLayout({
     redirect("/login");
   }
 
-  // Obtener nombre del establecimiento, logotipo y venues disponibles con fallback tolerante a fallos
+  // Obtener nombre del establecimiento, logotipo, módulos contratados y venues disponibles
   let tenantName = "Plataforma Central";
   let tenantLogo: string | null = null;
+  let enabledModules: ServiceModuleId[] | null = null;
   let tenantId = session.tenantId;
 
   if (tenantId) {
@@ -38,10 +40,13 @@ export default async function DashboardLayout({
     if (tenant) {
       tenantName = tenant.name;
       tenantLogo = tenant.logoUrl;
-      if (!tenantLogo && tenant.settings) {
+      if (tenant.settings) {
         try {
           const parsed = JSON.parse(tenant.settings);
-          tenantLogo = parsed.branding?.logoUrl || parsed.logoUrl || null;
+          if (!tenantLogo) {
+            tenantLogo = parsed.branding?.logoUrl || parsed.logoUrl || null;
+          }
+          enabledModules = normalizeServiceModules(parsed.enabledModules);
         } catch {}
       }
     }
@@ -153,6 +158,7 @@ export default async function DashboardLayout({
       venues={venues}
       planCode={planCode}
       planName={planName}
+      enabledModules={enabledModules}
     >
       {children}
     </DashboardShell>

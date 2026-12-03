@@ -67,10 +67,14 @@ export async function GET(req: NextRequest) {
     const formatted = tenants.map((t) => {
       const owner = t.users.find((u) => u.role === "OWNER") || t.users[0] || null;
       let serviceType = "FULL_VENUE";
+      let enabledModules: string[] | null = null;
       if (t.settings) {
         try {
           const parsed = JSON.parse(t.settings);
           serviceType = parsed.serviceType || "FULL_VENUE";
+          if (Array.isArray(parsed.enabledModules) && parsed.enabledModules.length > 0) {
+            enabledModules = parsed.enabledModules;
+          }
         } catch {}
       }
 
@@ -93,6 +97,7 @@ export async function GET(req: NextRequest) {
         status: t.status,
         logoUrl: t.logoUrl,
         serviceType,
+        enabledModules,
         createdAt: t.createdAt,
         owner: owner
           ? {

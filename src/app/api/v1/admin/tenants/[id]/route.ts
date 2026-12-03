@@ -14,7 +14,17 @@ export async function PATCH(
     const { id } = await params;
 
     const body = await req.json();
-    const { status, planCode, exactDays, addDays, targetDate, expireNow, ownerStatus, newPassword } = body;
+    const {
+      status,
+      planCode,
+      exactDays,
+      addDays,
+      targetDate,
+      expireNow,
+      ownerStatus,
+      newPassword,
+      enabledModules,
+    } = body;
 
     const tenant = await prisma.tenant.findUnique({
       where: { id },
@@ -32,6 +42,20 @@ export async function PATCH(
     const updates: any = {};
     if (status) {
       updates.status = status; // "ACTIVE", "PENDING_APPROVAL", "SUSPENDED"
+    }
+    if (enabledModules !== undefined) {
+      let existingSettings: Record<string, any> = {};
+      if (tenant.settings) {
+        try {
+          existingSettings = JSON.parse(tenant.settings) || {};
+        } catch {}
+      }
+      if (Array.isArray(enabledModules) && enabledModules.length > 0) {
+        existingSettings.enabledModules = Array.from(new Set(enabledModules));
+      } else {
+        delete existingSettings.enabledModules;
+      }
+      updates.settings = JSON.stringify(existingSettings);
     }
 
     // Actualizar Tenant

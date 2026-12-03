@@ -24,6 +24,8 @@ import {
 } from "lucide-react";
 import { ZynkoLogo } from "@/components/ui/ZynkoLogo";
 import { LanguageSwitcher } from "@/components/ui/LanguageSwitcher";
+import { ModularServicesPicker } from "@/components/billing/ModularServicesPicker";
+import { ServiceModuleId } from "@/lib/billing/plan-modules";
 
 export default function RegisterPage() {
   const [ownerName, setOwnerName] = useState("");
@@ -33,6 +35,7 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [phone, setPhone] = useState("");
   const [serviceType, setServiceType] = useState<"FULL_VENUE" | "AUDIO_CABINA_PRO" | "KARAOKE_BAR">("FULL_VENUE");
+  const [selectedModules, setSelectedModules] = useState<ServiceModuleId[]>(["MUSIC"]);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [registeredData, setRegisteredData] = useState<{
@@ -58,6 +61,7 @@ export default function RegisterPage() {
           password,
           phone,
           serviceType,
+          enabledModules: selectedModules,
         }),
       });
 
@@ -206,60 +210,21 @@ export default function RegisterPage() {
               )}
 
               <form onSubmit={handleSubmit} className="space-y-4">
-                {/* Tipo de Servicio / Enfoque */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-300 uppercase tracking-wider mb-2">
-                    ¿Cuál es tu enfoque principal?
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setServiceType("FULL_VENUE")}
-                      className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
-                        serviceType === "FULL_VENUE"
-                          ? "bg-fuchsia-950/40 border-fuchsia-500/80 ring-1 ring-fuchsia-500/40"
-                          : "bg-zinc-950/60 border-zinc-800 hover:border-zinc-700"
-                      }`}
-                    >
-                      <UtensilsCrossed className={`w-4 h-4 mb-2 ${serviceType === "FULL_VENUE" ? "text-fuchsia-400" : "text-zinc-500"}`} />
-                      <div>
-                        <p className="text-xs font-black text-white">Local Completo</p>
-                        <p className="text-[10px] text-zinc-400 leading-tight mt-0.5">Mesas, QR, Mozos, Cocina y Música</p>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setServiceType("AUDIO_CABINA_PRO")}
-                      className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
-                        serviceType === "AUDIO_CABINA_PRO"
-                          ? "bg-cyan-950/40 border-cyan-500/80 ring-1 ring-cyan-500/40"
-                          : "bg-zinc-950/60 border-zinc-800 hover:border-zinc-700"
-                      }`}
-                    >
-                      <Disc3 className={`w-4 h-4 mb-2 ${serviceType === "AUDIO_CABINA_PRO" ? "text-cyan-400" : "text-zinc-500"}`} />
-                      <div>
-                        <p className="text-xs font-black text-white">Audio Cabina Pro</p>
-                        <p className="text-[10px] text-zinc-400 leading-tight mt-0.5">Doble Deck Fijo y Auto-DJ continuo</p>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setServiceType("KARAOKE_BAR")}
-                      className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all cursor-pointer ${
-                        serviceType === "KARAOKE_BAR"
-                          ? "bg-pink-950/40 border-pink-500/80 ring-1 ring-pink-500/40"
-                          : "bg-zinc-950/60 border-zinc-800 hover:border-zinc-700"
-                      }`}
-                    >
-                      <Mic className={`w-4 h-4 mb-2 ${serviceType === "KARAOKE_BAR" ? "text-pink-400" : "text-zinc-500"}`} />
-                      <div>
-                        <p className="text-xs font-black text-white">Karaoke Bar</p>
-                        <p className="text-[10px] text-zinc-400 leading-tight mt-0.5">Rotación justa y dedicatorias</p>
-                      </div>
-                    </button>
-                  </div>
+                {/* Selección Modular a Medida (Opción A: Checks Libres por Servicio) */}
+                <div className="p-3.5 rounded-2xl bg-zinc-950/60 border border-purple-500/25">
+                  <ModularServicesPicker
+                    selectedModules={selectedModules}
+                    onChange={(next) => {
+                      setSelectedModules(next);
+                      if (next.length === 1 && next[0] === "MUSIC") {
+                        setServiceType("AUDIO_CABINA_PRO");
+                      } else {
+                        setServiceType("FULL_VENUE");
+                      }
+                    }}
+                    compact={true}
+                    showPricing={true}
+                  />
                 </div>
 
                 {/* Nombre del Establecimiento */}
