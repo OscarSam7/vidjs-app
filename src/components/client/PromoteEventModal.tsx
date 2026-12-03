@@ -34,6 +34,13 @@ interface PromoteEventModalProps {
   defaultOrganizerName?: string;
   defaultOrganizerEmail?: string;
   defaultOrganizerPhone?: string;
+  isClientLoggedIn?: boolean;
+  onRegisterToEdit?: (prefill: {
+    name: string;
+    email: string;
+    phone: string;
+    trackingCode: string;
+  }) => void;
 }
 
 const PROMO_PLANS = [
@@ -108,6 +115,8 @@ export function PromoteEventModal({
   defaultOrganizerName = "",
   defaultOrganizerEmail = "",
   defaultOrganizerPhone = "",
+  isClientLoggedIn = false,
+  onRegisterToEdit,
 }: PromoteEventModalProps) {
   const todayKey = useMemo(() => {
     const t = new Date();
@@ -391,6 +400,29 @@ export function PromoteEventModal({
               <div className="inline-block px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs font-mono text-zinc-300">
                 Código de seguimiento: <strong className="text-amber-300">{createdInfo.id.slice(-8).toUpperCase()}</strong>
               </div>
+              {!isClientLoggedIn && onRegisterToEdit && (
+                <div className="p-3.5 rounded-2xl bg-purple-950/35 border border-purple-500/40 max-w-md mx-auto space-y-2">
+                  <p className="text-[11px] text-purple-200 leading-relaxed">
+                    ¿Querés poder <strong>editar tu evento (1 vez)</strong>? Registrate con el mismo WhatsApp o correo que ingresaste.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const code = createdInfo.id.slice(-8).toUpperCase();
+                      onRegisterToEdit({
+                        name: organizerName.trim(),
+                        email: organizerEmail.trim(),
+                        phone: organizerPhone.trim(),
+                        trackingCode: code,
+                      });
+                      onClose();
+                    }}
+                    className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-500 to-fuchsia-600 hover:from-amber-400 hover:to-fuchsia-500 text-white text-xs font-black cursor-pointer shadow-md"
+                  >
+                    ✏️ Registrarme con estos datos para editar (1 vez)
+                  </button>
+                </div>
+              )}
               <div>
                 <button
                   type="button"

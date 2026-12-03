@@ -63,6 +63,7 @@ const DevicePairModal = dynamic(
   () => import("@/components/auth/DevicePairModal").then((mod) => mod.DevicePairModal),
   { ssr: false }
 );
+import { EditPromotedEventModal, type MyPromotedSubmission } from "@/components/client/EditPromotedEventModal";
 
 interface ClientProfile {
   id: string;
@@ -247,6 +248,11 @@ export default function ClientSuperApp() {
   const [copiedRef, setCopiedRef] = useState(false);
   const [isPairPcOpen, setIsPairPcOpen] = useState(false);
   const [isPromoteModalOpen, setIsPromoteModalOpen] = useState(false);
+  const [myPromotedEvents, setMyPromotedEvents] = useState<MyPromotedSubmission[]>([]);
+  const [loadingMyPromoted, setLoadingMyPromoted] = useState(false);
+  const [editingPromoted, setEditingPromoted] = useState<MyPromotedSubmission | null>(null);
+  const [claimTrackingCode, setClaimTrackingCode] = useState("");
+  const [claimingCode, setClaimingCode] = useState(false);
   const [rsvpVenue, setRsvpVenue] = useState<ExploreData["venues"][number] | null>(null);
   const [heroSlideIdx, setHeroSlideIdx] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
@@ -336,6 +342,60 @@ export default function ClientSuperApp() {
 
     return slides;
   }, [exploreData]);
+
+  useEffect(() => {
+    if (!client?.id) {
+      setMyPromotedEvents([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingMyPromoted(true);
+    fetch("/api/v1/client/promote-event/my", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((json) => {
+        if (!cancelled && json?.success && Array.isArray(json.submissions)) {
+          setMyPromotedEvents(json.submissions);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingMyPromoted(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client?.id]);
+
+  const handleClaimPromotedByCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = claimTrackingCode.trim();
+    if (!clean) return;
+    setClaimingCode(true);
+    try {
+      const res = await fetch("/api/v1/client/promote-event/my", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ trackingCode: clean }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        showToast("error", json.error || "No se pudo vincular el evento.");
+        return;
+      }
+      setClaimTrackingCode("");
+      setMyPromotedEvents((prev) => {
+        const exists = prev.some((item) => item.id === json.submission.id);
+        return exists
+          ? prev.map((item) => (item.id === json.submission.id ? json.submission : item))
+          : [json.submission, ...prev];
+      });
+      showToast("success", `✅ Evento "${json.submission.eventName}" vinculado a tu cuenta.`);
+    } catch {
+      showToast("error", "Error de conexión.");
+    } finally {
+      setClaimingCode(false);
+    }
+  };
 
   useEffect(() => {
     if (featuredSlides.length <= 1) {
@@ -1929,6 +1989,110 @@ export default function ClientSuperApp() {
                   </div>
                 </div>
 
+                {/* MIS EVENTOS PUBLICADOS EN CARRUSEL (EDICIÓN ÚNICA) */}
+                <section className="rounded-3xl bg-zinc-900/70 border border-amber-400/30 p-4 sm:p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-black uppercase tracking-wider text-amber-300 flex items-center gap-2">
+                        <Megaphone className="w-4 h-4" />
+                        <span>Mis Eventos Publicados en Carrusel</span>
+                      </h3>
+                      <p className="text-[11px] text-zinc-400 mt-0.5">
+                        Si publicaste sin cuenta, tus eventos con el mismo WhatsApp o correo se vinculan automáticamente y podés editarlos <strong>1 sola vez</strong>.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Buscador / Reclamo por código de seguimiento */}
+                  <form onSubmit={handleClaimPromotedByCode} className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      type="text"
+                      value={claimTrackingCode}
+                      onChange={(e) => setClaimTrackingCode(e.target.value.toUpperCase())}
+                      placeholder="¿Tenés un código de seguimiento? Ej: Z900J0TG"
+                      className="flex-1 px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-white placeholder:text-zinc-500 focus:outline-none focus:border-amber-400"
+                    />
+                    <button
+                      type="submit"
+                      disabled={claimingCode || !claimTrackingCode.trim()}
+                      className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-black cursor-pointer disabled:opacity-40 whitespace-nowrap"
+                    >
+                      {claimingCode ? "Validando..." : "Vincular mi Evento"}
+                    </button>
+                  </form>
+
+                  {loadingMyPromoted ? (
+                    <div className="text-xs text-zinc-400 py-3 text-center">Buscando tus publicaciones...</div>
+                  ) : myPromotedEvents.length === 0 ? (
+                    <div className="p-3.5 rounded-2xl bg-zinc-950/70 border border-zinc-800 text-xs text-zinc-400">
+                      Todavía no tenés eventos publicados vinculados a este correo o WhatsApp.
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {myPromotedEvents.map((sub) => {
+                        const remaining = Math.max(0, (sub.maxEdits ?? 1) - (sub.editCount ?? 0));
+                        const code = sub.id.slice(-8).toUpperCase();
+                        return (
+                          <div
+                            key={sub.id}
+                            className="p-3.5 rounded-2xl bg-zinc-950/90 border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                          >
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-black text-white truncate">{sub.eventName}</span>
+                                <span className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 font-mono text-[10px] text-amber-300 font-bold">
+                                  #{code}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-black border ${
+                                    sub.status === "APPROVED"
+                                      ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+                                      : sub.status === "REJECTED"
+                                      ? "bg-rose-500/15 text-rose-300 border-rose-500/40"
+                                      : "bg-amber-500/15 text-amber-300 border-amber-500/40"
+                                  }`}
+                                >
+                                  {sub.status === "APPROVED"
+                                    ? "Activo en Carrusel"
+                                    : sub.status === "REJECTED"
+                                    ? "Rechazado"
+                                    : "Pendiente de aprobación"}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-zinc-400">
+                                {sub.locationName}
+                                {sub.city ? `, ${sub.city}` : ""} ·{" "}
+                                {new Date(sub.eventDate).toLocaleDateString("es-PY", {
+                                  day: "2-digit",
+                                  month: "short",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </div>
+                            </div>
+
+                            <div className="shrink-0">
+                              {remaining > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingPromoted(sub)}
+                                  className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-fuchsia-600 hover:from-amber-400 hover:to-fuchsia-500 text-white text-xs font-black cursor-pointer shadow-md"
+                                >
+                                  ✏️ Editar ({remaining} disponible)
+                                </button>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-[11px] font-bold text-zinc-500">
+                                  🔒 Edición única utilizada
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+
                 {/* INVITA Y GANA (REFERIDOS - FASE 3) */}
                 <div className="rounded-2xl bg-gradient-to-r from-fuchsia-950/50 via-zinc-900 to-amber-950/40 border border-fuchsia-500/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
@@ -2165,6 +2329,31 @@ export default function ClientSuperApp() {
         defaultOrganizerName={client?.name || ""}
         defaultOrganizerEmail={client?.email || ""}
         defaultOrganizerPhone={client?.phone || ""}
+        isClientLoggedIn={Boolean(client)}
+        onRegisterToEdit={({ name, email, phone, trackingCode }) => {
+          setAuthMode("register");
+          if (name) setAuthName(name);
+          if (email) setAuthEmail(email);
+          if (phone) setAuthPhone(phone);
+          if (trackingCode) setClaimTrackingCode(trackingCode);
+          setActiveTab("club");
+          showToast(
+            "info",
+            `Creá tu cuenta con los mismos datos para vincular y editar #${trackingCode} (1 sola vez).`
+          );
+        }}
+      />
+
+      {/* Modal de Edición Única de Evento Publicado en Carrusel */}
+      <EditPromotedEventModal
+        submission={editingPromoted}
+        onClose={() => setEditingPromoted(null)}
+        onSaved={(updated) => {
+          setMyPromotedEvents((prev) =>
+            prev.map((item) => (item.id === updated.id ? updated : item))
+          );
+          showToast("success", "✅ Cambios guardados. Tu edición única fue registrada.");
+        }}
       />
 
       {/* Modal de Confirmación de Presencia (RSVP) para Fiestas Privadas / Cumpleaños */}

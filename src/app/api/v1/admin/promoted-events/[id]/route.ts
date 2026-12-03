@@ -16,6 +16,7 @@ const patchSchema = z.object({
   ticketUnitPrice: z.number().int().min(0).max(50000000).optional(),
   ticketPriceLabel: z.string().max(80).optional().nullable(),
   featuredDays: z.number().int().min(1).max(180).optional(),
+  grantExtraEdit: z.boolean().optional(),
 });
 
 export async function PATCH(
@@ -78,6 +79,9 @@ export async function PATCH(
     }
     if (d.ticketPriceLabel !== undefined) {
       updateData.ticketPriceLabel = d.ticketPriceLabel;
+    }
+    if (d.grantExtraEdit === true) {
+      updateData.maxEdits = { increment: 1 };
     }
 
     const updated = await prisma.eventPromotionSubmission.update({

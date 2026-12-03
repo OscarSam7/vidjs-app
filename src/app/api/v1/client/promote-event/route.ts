@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
+import { getCurrentClientSession } from "@/lib/client/client-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -103,9 +104,11 @@ export async function POST(req: NextRequest) {
     }
 
     const featuredUntil = new Date(Date.now() + plan.days * 24 * 60 * 60 * 1000);
+    const clientSession = await getCurrentClientSession().catch(() => null);
 
     const created = await prisma.eventPromotionSubmission.create({
       data: {
+        claimedByClientId: clientSession?.sub || null,
         organizerName: d.organizerName.trim(),
         organizerPhone: d.organizerPhone.trim(),
         organizerEmail: d.organizerEmail?.trim() || null,

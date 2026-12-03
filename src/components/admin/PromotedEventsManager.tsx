@@ -48,6 +48,9 @@ export interface PromotedSubmission {
   ticketFeeAmount: number;
   ticketUnitPrice: number;
   ticketsGeneratedCount: number;
+  claimedByClientId?: string | null;
+  editCount?: number;
+  maxEdits?: number;
   createdAt: string;
 }
 
@@ -210,6 +213,32 @@ export function PromotedEventsManager({ onPendingCountChange }: PromotedEventsMa
       await fetchSubmissions();
     } catch {
       setFeedback({ type: "error", text: "Error de conexión con el servidor" });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleGrantExtraEdit = async (s: PromotedSubmission) => {
+    setBusyId(s.id);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/v1/admin/promoted-events/${s.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grantExtraEdit: true }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setFeedback({
+          type: "success",
+          text: `🔓 Se habilitó +1 edición adicional para "${s.eventName}".`,
+        });
+        await fetchSubmissions();
+      } else {
+        setFeedback({ type: "error", text: data.error || "No se pudo habilitar edición adicional" });
+      }
+    } catch {
+      setFeedback({ type: "error", text: "Error de conexión" });
     } finally {
       setBusyId(null);
     }
@@ -486,6 +515,29 @@ export function PromotedEventsManager({ onPendingCountChange }: PromotedEventsMa
                             {new Date(s.featuredUntil).toLocaleDateString("es-PY")}
                           </strong>
                         </span>
+                      )}
+                      <span>
+                        Ediciones organizador:{" "}
+                        <strong
+                          className={
+                            (s.editCount ?? 0) >= (s.maxEdits ?? 1)
+                              ? "text-rose-300"
+                              : "text-emerald-300"
+                          }
+                        >
+                          {s.editCount ?? 0}/{s.maxEdits ?? 1}
+                        </strong>
+                        {s.claimedByClientId ? " · Vinculado" : " · Sin reclamar"}
+                      </span>
+                      {(s.editCount ?? 0) >= (s.maxEdits ?? 1) && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleGrantExtraEdit(s)}
+                          className="px-2 py-0.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          🔓 Dar +1 edición
+                        </button>
                       )}
                       {s.status === "APPROVED" && draft.enableQrTickets && (
                         <a

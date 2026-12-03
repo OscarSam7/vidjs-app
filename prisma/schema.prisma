@@ -2140,6 +2140,10 @@ model EventPromotionSubmission {
   ticketFeeAmount       Int       @default(0) // Monto fijo en Gs., Gs. por QR o % (0-100)
   ticketUnitPrice       Int       @default(0) // Precio al público por entrada en Gs.
   ticketsGeneratedCount Int       @default(0) // Contador de entradas QR generadas
+  // Reclamo por organizador registrado y límite estricto de edición única
+  claimedByClientId     String?
+  editCount             Int       @default(0)
+  maxEdits              Int       @default(1)
   createdAt             DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
