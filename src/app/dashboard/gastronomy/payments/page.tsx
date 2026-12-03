@@ -227,7 +227,7 @@ export default function GastronomyDigitalPaymentsPage() {
             <button
               type="submit"
               disabled={submitting || !selectedOrderId}
-              className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white text-xs font-semibold flex items-center justify-center gap-2"
+              className="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-65 disabled:cursor-not-allowed text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition-all cursor-pointer"
             >
               <QrCode className="w-4 h-4" />
               Generar Payload QR Único

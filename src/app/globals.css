@@ -406,16 +406,35 @@ html.light:not(:has([data-display="tv"])) [class*=" bg-slate-800"]:not(button):n
   border-color: #e2e8f0 !important;
 }
 
-/* Badges y píldoras neutras (<span> con fondo oscuro como Género, etiquetas, contadores) */
+/* Badges, píldoras y botones neutros con fondo oscuro en modo claro */
 html.light:not(:has([data-display="tv"])) span[class*="bg-zinc-800"],
 html.light:not(:has([data-display="tv"])) span[class*="bg-zinc-900"],
 html.light:not(:has([data-display="tv"])) span[class*="bg-zinc-950"],
 html.light:not(:has([data-display="tv"])) span[class*="bg-slate-800"],
 html.light:not(:has([data-display="tv"])) span[class*="bg-slate-900"],
-html.light:not(:has([data-display="tv"])) span[class*="bg-black/"] {
+html.light:not(:has([data-display="tv"])) span[class*="bg-black/"],
+html.light:not(:has([data-display="tv"])) button[class*="bg-slate-800"],
+html.light:not(:has([data-display="tv"])) button[class*="bg-slate-900"],
+html.light:not(:has([data-display="tv"])) button[class*="bg-slate-950"],
+html.light:not(:has([data-display="tv"])) button[class*="bg-zinc-800"],
+html.light:not(:has([data-display="tv"])) button[class*="bg-zinc-900"],
+html.light:not(:has([data-display="tv"])) button[class*="bg-zinc-950"],
+html.light:not(:has([data-display="tv"])) a[class*="bg-slate-800"],
+html.light:not(:has([data-display="tv"])) a[class*="bg-slate-900"],
+html.light:not(:has([data-display="tv"])) a[class*="bg-zinc-800"],
+html.light:not(:has([data-display="tv"])) a[class*="bg-zinc-900"] {
   background-color: #f1f5f9 !important;
   border-color: #cbd5e1 !important;
   color: #1e293b !important;
+}
+
+html.light:not(:has([data-display="tv"])) button[class*="bg-slate-800"]:hover,
+html.light:not(:has([data-display="tv"])) button[class*="bg-slate-900"]:hover,
+html.light:not(:has([data-display="tv"])) button[class*="bg-zinc-800"]:hover,
+html.light:not(:has([data-display="tv"])) button[class*="bg-zinc-900"]:hover {
+  background-color: #e2e8f0 !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
 }
 
 /* 4. HOVER EN MODO CLARO */
@@ -482,8 +501,12 @@ html.light:not(:has([data-display="tv"])) .text-neutral-50 {
 html.light:not(:has([data-display="tv"])) p,
 html.light:not(:has([data-display="tv"])) .text-zinc-100,
 html.light:not(:has([data-display="tv"])) .text-zinc-200,
+html.light:not(:has([data-display="tv"])) [class*="text-zinc-100/"],
+html.light:not(:has([data-display="tv"])) [class*="text-zinc-200/"],
 html.light:not(:has([data-display="tv"])) .text-slate-100,
 html.light:not(:has([data-display="tv"])) .text-slate-200,
+html.light:not(:has([data-display="tv"])) [class*="text-slate-100/"],
+html.light:not(:has([data-display="tv"])) [class*="text-slate-200/"],
 html.light:not(:has([data-display="tv"])) .text-gray-100,
 html.light:not(:has([data-display="tv"])) .text-gray-200,
 html.light:not(:has([data-display="tv"])) .text-neutral-100,
@@ -492,15 +515,21 @@ html.light:not(:has([data-display="tv"])) .text-neutral-200 {
 }
 
 html.light:not(:has([data-display="tv"])) .text-zinc-300,
+html.light:not(:has([data-display="tv"])) [class*="text-zinc-300/"],
 html.light:not(:has([data-display="tv"])) .text-slate-300,
+html.light:not(:has([data-display="tv"])) [class*="text-slate-300/"],
 html.light:not(:has([data-display="tv"])) .text-gray-300,
+html.light:not(:has([data-display="tv"])) [class*="text-gray-300/"],
 html.light:not(:has([data-display="tv"])) .text-neutral-300 {
   color: #334155 !important;
 }
 
 html.light:not(:has([data-display="tv"])) .text-zinc-400,
+html.light:not(:has([data-display="tv"])) [class*="text-zinc-400/"],
 html.light:not(:has([data-display="tv"])) .text-slate-400,
+html.light:not(:has([data-display="tv"])) [class*="text-slate-400/"],
 html.light:not(:has([data-display="tv"])) .text-gray-400,
+html.light:not(:has([data-display="tv"])) [class*="text-gray-400/"],
 html.light:not(:has([data-display="tv"])) .text-neutral-400 {
   color: #475569 !important;
 }
@@ -667,9 +696,28 @@ html.light:not(:has([data-display="tv"])) [class*="from-zinc-900"],
 html.light:not(:has([data-display="tv"])) [class*="from-slate-950"],
 html.light:not(:has([data-display="tv"])) [class*="from-slate-900"],
 html.light:not(:has([data-display="tv"])) [class*="from-purple-950"],
-html.light:not(:has([data-display="tv"])) [class*="from-indigo-950"] {
-  background-image: linear-gradient(to right, #ffffff, #f8fafc, #f3e8ff) !important;
+html.light:not(:has([data-display="tv"])) [class*="from-indigo-950"],
+html.light:not(:has([data-display="tv"])) [class*="from-[#0"],
+html.light:not(:has([data-display="tv"])) [class*="from-[#11"],
+html.light:not(:has([data-display="tv"])) [class*="from-[#12"],
+html.light:not(:has([data-display="tv"])) [class*="from-[#16"],
+html.light:not(:has([data-display="tv"])) [class*="from-[#1A"] {
+  background-image: linear-gradient(to bottom right, #ffffff, #f8fafc, #f3e8ff) !important;
   border-color: #cbd5e1 !important;
+}
+
+html.light:not(:has([data-display="tv"])) [class*="from-[#0F1E36]"][class*="to-emerald-950"],
+html.light:not(:has([data-display="tv"])) [class*="bg-gradient-to-br"][class*="to-emerald-950"] {
+  background-image: linear-gradient(to bottom right, #ffffff, #ecfdf5, #d1fae5) !important;
+  border-color: #6ee7b7 !important;
+}
+
+/* Botones deshabilitados en modo claro: mantener contraste legible */
+html.light:not(:has([data-display="tv"])) button:disabled[class*="bg-purple-600"],
+html.light:not(:has([data-display="tv"])) button:disabled[class*="bg-indigo-600"],
+html.light:not(:has([data-display="tv"])) button:disabled[class*="bg-emerald-600"],
+html.light:not(:has([data-display="tv"])) button:disabled[class*="bg-blue-600"] {
+  opacity: 0.7 !important;
 }
 
 /* Esmeralda / Verde */
