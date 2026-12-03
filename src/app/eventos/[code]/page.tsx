@@ -191,6 +191,18 @@ export default function PublicEventLaunchPage({
         localStorage.setItem("vidjs_purchased_tickets", JSON.stringify([...generated, ...existing]));
       }
 
+      // Si es una publicación promocionada con Venta de Entradas QR, registrar contador en el servidor
+      if (typeof event?.code === "string" && event.code.toUpperCase().startsWith("PROMO-") && generated.length > 0) {
+        fetch("/api/v1/client/promote-event/track-ticket", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            promoId: event.id,
+            quantity: generated.length,
+          }),
+        }).catch(() => {});
+      }
+
       setPurchasedTickets(generated);
       setIsCheckoutOpen(false);
       setTierCounts({});

@@ -216,6 +216,8 @@ export async function GET() {
           organizerName: p.organizerName,
           organizerPhone: p.organizerPhone,
           planCode: p.planCode,
+          enableQrTickets: p.enableQrTickets,
+          ticketUnitPrice: p.ticketUnitPrice,
         })),
       },
     });

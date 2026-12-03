@@ -28,8 +28,10 @@ import {
   Lock,
   X,
   Sliders,
-  AlertCircle
+  AlertCircle,
+  Megaphone
 } from "lucide-react";
+import { PromotedEventsManager } from "@/components/admin/PromotedEventsManager";
 
 interface TenantData {
   id: string;
@@ -75,6 +77,8 @@ interface StatsData {
 
 export default function SuperAdminTenantsPage() {
   const [tenants, setTenants] = useState<TenantData[]>([]);
+  const [adminSection, setAdminSection] = useState<"tenants" | "promoted">("tenants");
+  const [pendingPromotedCount, setPendingPromotedCount] = useState<number>(0);
   const [stats, setStats] = useState<StatsData>({ total: 0, active: 0, pending: 0, suspended: 0, expired: 0 });
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -250,6 +254,17 @@ export default function SuperAdminTenantsPage() {
     }
   };
 
+  useEffect(() => {
+    fetch("/api/v1/admin/promoted-events?status=PENDING", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.success && d?.stats) {
+          setPendingPromotedCount(d.stats.pending || 0);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   return (
     <div className="space-y-8 max-w-7xl mx-auto p-4 sm:p-6 lg:p-8">
       {/* HEADER SUPER ADMIN */}
@@ -260,10 +275,10 @@ export default function SuperAdminTenantsPage() {
             <span>SUPER ADMINISTRADOR CENTRAL &bull; CYNKO OS</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-            Gestión Global de Empresas & Control de Vencimientos
+            Gestión Global de Empresas &amp; Publicaciones Carrusel
           </h1>
           <p className="text-zinc-400 text-sm mt-1">
-            Activa locales nuevos, asigna cantidad exacta de días de servicio y bloquea accesos automáticamente al vencer el plazo.
+            Activa locales nuevos, controla vencimientos y aprueba publicaciones de eventos en el Carrusel Principal con o sin venta de entradas QR.
           </p>
         </div>
 
@@ -277,6 +292,50 @@ export default function SuperAdminTenantsPage() {
           <span>Actualizar Lista</span>
         </button>
       </div>
+
+      {/* PESTAÑAS PRINCIPALES DEL PANEL SUPER ADMIN */}
+      <div className="flex flex-wrap items-center gap-2 bg-zinc-900/60 p-1.5 rounded-2xl border border-zinc-800 w-fit">
+        <button
+          type="button"
+          onClick={() => setAdminSection("tenants")}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black flex items-center gap-2 transition-all cursor-pointer ${
+            adminSection === "tenants"
+              ? "bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white shadow-lg"
+              : "text-zinc-400 hover:text-white"
+          }`}
+        >
+          <Building2 className="w-4 h-4" />
+          <span>Locales &amp; Suscripciones</span>
+          {stats.pending > 0 && (
+            <span className="px-2 py-0.5 rounded-full bg-amber-400 text-black text-[10px] font-black">
+              {stats.pending}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAdminSection("promoted")}
+          className={`px-4 py-2.5 rounded-xl text-xs font-black flex items-center gap-2 transition-all cursor-pointer ${
+            adminSection === "promoted"
+              ? "bg-gradient-to-r from-amber-500 to-fuchsia-600 text-white shadow-lg"
+              : "text-zinc-400 hover:text-white"
+          }`}
+        >
+          <Megaphone className="w-4 h-4" />
+          <span>Publicaciones Carrusel &amp; Entradas QR</span>
+          {pendingPromotedCount > 0 && (
+            <span className="px-2 py-0.5 rounded-full bg-amber-400 text-black text-[10px] font-black animate-pulse">
+              {pendingPromotedCount}
+            </span>
+          )}
+        </button>
+      </div>
+
+      {adminSection === "promoted" ? (
+        <PromotedEventsManager onPendingCountChange={setPendingPromotedCount} />
+      ) : (
+        <>
 
       {/* MENSAJES DE ALERTA */}
       {message && (
@@ -817,6 +876,8 @@ export default function SuperAdminTenantsPage() {
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

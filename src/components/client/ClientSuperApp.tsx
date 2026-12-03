@@ -171,6 +171,8 @@ interface ExploreData {
     organizerName: string;
     organizerPhone: string;
     planCode: string;
+    enableQrTickets?: boolean;
+    ticketUnitPrice?: number;
   }>;
 }
 
@@ -283,10 +285,11 @@ export default function ClientSuperApp() {
     for (const p of exploreData?.promotedEvents || []) {
       const cleanPhone = (p.organizerPhone || "").replace(/[^0-9]/g, "");
       const waMsg = encodeURIComponent(`Hola ${p.organizerName}, vi tu evento "${p.eventName}" en CYNKO y quiero información / entradas.`);
+      const hasQrTicketing = Boolean(p.enableQrTickets);
       slides.push({
         id: `promo-${p.id}`,
         kind: "PROMOTED",
-        badge: "EVENTO DESTACADO · PATROCINADO",
+        badge: hasQrTicketing ? "EVENTO DESTACADO · ENTRADAS QR" : "EVENTO DESTACADO · PATROCINADO",
         title: p.eventName,
         subtitle: p.description || `${p.eventType} en ${p.locationName}${p.city ? `, ${p.city}` : ""}`,
         venueLabel: `${p.locationName}${p.ticketPriceLabel ? ` • ${p.ticketPriceLabel}` : ""}`,
@@ -298,9 +301,17 @@ export default function ClientSuperApp() {
           minute: "2-digit",
         }),
         bannerUrl: p.bannerUrl,
-        href: cleanPhone ? `https://wa.me/${cleanPhone}?text=${waMsg}` : "/eventos",
-        external: Boolean(cleanPhone),
-        ctaLabel: cleanPhone ? "Entradas / WhatsApp" : "Ver Detalles",
+        href: hasQrTicketing
+          ? `/eventos/PROMO-${p.id}`
+          : cleanPhone
+          ? `https://wa.me/${cleanPhone}?text=${waMsg}`
+          : "/eventos",
+        external: !hasQrTicketing && Boolean(cleanPhone),
+        ctaLabel: hasQrTicketing
+          ? "Comprar Entradas QR"
+          : cleanPhone
+          ? "Entradas / WhatsApp"
+          : "Ver Detalles",
       });
     }
 
@@ -1587,13 +1598,19 @@ export default function ClientSuperApp() {
                       const waMsg = encodeURIComponent(
                         `Hola ${p.organizerName}, vi tu evento "${p.eventName}" en CYNKO y quiero más info / entradas.`
                       );
-                      const href = cleanPhone ? `https://wa.me/${cleanPhone}?text=${waMsg}` : "/eventos";
+                      const hasQrTicketing = Boolean(p.enableQrTickets);
+                      const href = hasQrTicketing
+                        ? `/eventos/PROMO-${p.id}`
+                        : cleanPhone
+                        ? `https://wa.me/${cleanPhone}?text=${waMsg}`
+                        : "/eventos";
+                      const isExternal = !hasQrTicketing && Boolean(cleanPhone);
                       return (
                         <a
                           key={`promo-card-${p.id}`}
                           href={href}
-                          target={cleanPhone ? "_blank" : undefined}
-                          rel={cleanPhone ? "noopener noreferrer" : undefined}
+                          target={isExternal ? "_blank" : undefined}
+                          rel={isExternal ? "noopener noreferrer" : undefined}
                           className="group min-w-[270px] sm:min-w-[305px] max-w-[320px] shrink-0 snap-start rounded-2xl bg-zinc-900/80 border border-amber-400/50 hover:border-amber-300 overflow-hidden transition-all flex flex-col shadow-lg"
                         >
                           <div className="h-28 bg-gradient-to-br from-amber-950/70 via-zinc-900 to-fuchsia-950/60 relative p-3 flex flex-col justify-between">
@@ -1606,7 +1623,7 @@ export default function ClientSuperApp() {
                             )}
                             <div className="relative z-10 flex items-center justify-between gap-1.5">
                               <span className="px-2 py-0.5 rounded-full bg-amber-400 text-black text-[10px] font-black">
-                                DESTACADO
+                                {hasQrTicketing ? "🎟️ ENTRADAS QR" : "DESTACADO"}
                               </span>
                               <span className="px-2 py-0.5 rounded-full bg-black/70 border border-white/15 text-[10px] font-bold text-white">
                                 {p.eventType}

@@ -141,6 +141,9 @@ export function PromoteEventModal({
   const [locationName, setLocationName] = useState("");
   const [city, setCity] = useState("Asunción");
   const [ticketPriceLabel, setTicketPriceLabel] = useState("");
+  const [enableQrTickets, setEnableQrTickets] = useState(false);
+  const [ticketBillingMode, setTicketBillingMode] = useState<"FIXED" | "PER_TICKET_GS" | "PER_TICKET_PERCENT">("FIXED");
+  const [ticketUnitPrice, setTicketUnitPrice] = useState<string>("");
   const [bannerUrl, setBannerUrl] = useState("");
   const [bannerFileName, setBannerFileName] = useState("");
   const [uploadingBanner, setUploadingBanner] = useState(false);
@@ -318,6 +321,9 @@ export function PromoteEventModal({
           planCode,
           paymentMethod,
           paymentReference,
+          enableQrTickets,
+          ticketBillingMode,
+          ticketUnitPrice: Number(ticketUnitPrice.replace(/[^0-9]/g, "")) || 0,
         }),
       });
       const json = await res.json();
@@ -849,6 +855,88 @@ export function PromoteEventModal({
                       placeholder="Line-up, DJs invitados, promociones o detalles del evento..."
                       className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white focus:outline-none focus:border-amber-400 resize-none"
                     />
+                  </div>
+
+                  {/* Opción de Venta de Entradas QR y Modalidad de Cobro */}
+                  <div className="sm:col-span-2 p-3.5 rounded-2xl bg-zinc-900/90 border border-purple-500/30 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="text-xs font-black text-white flex items-center gap-1.5">
+                          <Ticket className="w-4 h-4 text-purple-400" />
+                          <span>¿Deseás vender entradas con QR en CYNKO?</span>
+                        </span>
+                        <p className="text-[10px] text-zinc-400 mt-0.5">
+                          El Super Administrador habilitará y confirmará esta opción al aprobar tu publicación.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1 bg-zinc-950 p-1 rounded-xl border border-zinc-800">
+                        <button
+                          type="button"
+                          onClick={() => setEnableQrTickets(false)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer transition-all ${
+                            !enableQrTickets
+                              ? "bg-zinc-700 text-white"
+                              : "text-zinc-400 hover:text-white"
+                          }`}
+                        >
+                          Sin entradas
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEnableQrTickets(true)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer transition-all ${
+                            enableQrTickets
+                              ? "bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white shadow"
+                              : "text-zinc-400 hover:text-white"
+                          }`}
+                        >
+                          Sí, con QR
+                        </button>
+                      </div>
+                    </div>
+
+                    {enableQrTickets && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-2 border-t border-zinc-800">
+                        <div>
+                          <label className="block text-[10px] font-bold text-purple-300 uppercase mb-1">
+                            Precio de la entrada (Gs.)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            step={5000}
+                            value={ticketUnitPrice}
+                            onChange={(e) => {
+                              setTicketUnitPrice(e.target.value);
+                              const num = Number(e.target.value);
+                              if (num > 0) {
+                                setTicketPriceLabel(`Gs. ${num.toLocaleString("es-PY")}`);
+                              }
+                            }}
+                            placeholder="Ej: 50000"
+                            className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-white focus:outline-none focus:border-purple-400"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold text-purple-300 uppercase mb-1">
+                            Modalidad de cobro preferida
+                          </label>
+                          <select
+                            value={ticketBillingMode}
+                            onChange={(e) =>
+                              setTicketBillingMode(
+                                e.target.value as "FIXED" | "PER_TICKET_GS" | "PER_TICKET_PERCENT"
+                              )
+                            }
+                            className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-bold text-white focus:outline-none focus:border-purple-400 cursor-pointer"
+                          >
+                            <option value="FIXED">💵 Cobro Fijo único</option>
+                            <option value="PER_TICKET_GS">🎟️ Por entrada QR generada (Gs.)</option>
+                            <option value="PER_TICKET_PERCENT">📊 Por entrada QR generada (%)</option>
+                          </select>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

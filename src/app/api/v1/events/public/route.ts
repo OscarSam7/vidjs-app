@@ -319,6 +319,88 @@ export async function GET(req: NextRequest) {
     if (code) {
       const cleanCode = code.trim().toUpperCase();
 
+      // 1A. Si el código corresponde a una publicación promocionada del Carrusel (PROMO-<id>)
+      if (cleanCode.startsWith("PROMO-")) {
+        const rawId = code.trim().slice(6);
+        const promo = await prisma.eventPromotionSubmission.findFirst({
+          where: {
+            OR: [
+              { id: rawId },
+              { id: { endsWith: rawId.toLowerCase(), mode: "insensitive" } },
+            ],
+            status: "APPROVED",
+          },
+        });
+
+        if (promo) {
+          const unitPrice = promo.ticketUnitPrice > 0 ? promo.ticketUnitPrice : 50000;
+          const formattedDate = new Date(promo.eventDate).toLocaleDateString("es-PY", {
+            weekday: "short",
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+          });
+          const promoPublicEvent: PublicEventItem = {
+            id: promo.id,
+            name: promo.eventName,
+            code: `PROMO-${promo.id}`,
+            description:
+              promo.description ||
+              `Evento oficial presentado por ${promo.organizerName} en ${promo.locationName}.`,
+            eventType: promo.eventType || "FIESTA",
+            organizerName: promo.organizerName,
+            locationName: promo.locationName,
+            address: `${promo.locationName}${promo.city ? `, ${promo.city}` : ""}`,
+            city: promo.city || "Asunción",
+            startsAt: promo.eventDate.toISOString(),
+            endsAt: null,
+            timeSchedule: formattedDate,
+            bannerUrl:
+              promo.bannerUrl ||
+              "https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?w=1200&auto=format&fit=crop&q=80",
+            maxCapacity: 500,
+            rating: 4.9,
+            reviewCount: 24,
+            interestedCount: 1200,
+            friendsGoingCount: 12,
+            likesCount: 84,
+            highlights: [
+              { icon: "🪪", label: "Acceso con QR" },
+              { icon: "🎟️", label: promo.ticketPriceLabel || `Gs. ${unitPrice.toLocaleString("es-PY")}` },
+              { icon: "📍", label: promo.locationName },
+              { icon: "🔥", label: promo.eventType || "Evento Destacado" },
+            ],
+            tiers: [
+              {
+                id: `promo-tier-${promo.id}`,
+                name: "ENTRADA GENERAL QR",
+                code: "GENERAL-QR",
+                price: unitPrice,
+                formattedPrice: promo.ticketPriceLabel || `Gs. ${unitPrice.toLocaleString("es-PY")}`,
+                available: 300,
+                colorHex: "#8B5CF6",
+                description: `Acceso oficial con QR criptográfico para ${promo.eventName}`,
+              },
+            ],
+            faq: [
+              {
+                question: "¿Cómo recibo mis entradas?",
+                answer:
+                  "Tus entradas se generan al instante con un código QR criptográfico único. Puedes descargarlas o verlas en tu celular.",
+              },
+              {
+                question: "¿Qué métodos de pago aceptan?",
+                answer:
+                  "Aceptamos CYNKO Pay, Tarjetas, Transferencia Bancaria (SIPAP) y Pix.",
+              },
+            ],
+          };
+          return NextResponse.json({ success: true, event: promoPublicEvent });
+        }
+      }
+
       const dbEvent = await prisma.event.findFirst({
         where: {
           code: cleanCode,

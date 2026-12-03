@@ -56,6 +56,9 @@ const submitSchema = z.object({
   planCode: z.enum(["STANDARD", "CAROUSEL_7D", "FULL_PROMO_15D"]).default("CAROUSEL_7D"),
   paymentMethod: z.enum(["TRANSFER", "QR_PAGOS", "PIX"]).default("TRANSFER"),
   paymentReference: z.string().min(2, "Ingresa el número de comprobante o referencia de pago"),
+  enableQrTickets: z.boolean().optional().default(false),
+  ticketBillingMode: z.enum(["FIXED", "PER_TICKET_GS", "PER_TICKET_PERCENT"]).optional().default("FIXED"),
+  ticketUnitPrice: z.number().int().min(0).max(50000000).optional().default(0),
 });
 
 export async function GET() {
@@ -122,6 +125,15 @@ export async function POST(req: NextRequest) {
         paymentStatus: "PENDING_REVIEW",
         status: "PENDING",
         featuredUntil,
+        enableQrTickets: Boolean(d.enableQrTickets),
+        ticketBillingMode: d.ticketBillingMode || "FIXED",
+        ticketUnitPrice: d.ticketUnitPrice || 0,
+        ticketFeeAmount:
+          d.enableQrTickets && d.ticketBillingMode === "PER_TICKET_GS"
+            ? 3000
+            : d.enableQrTickets && d.ticketBillingMode === "PER_TICKET_PERCENT"
+            ? 8
+            : plan.priceGs,
       },
     });
 
