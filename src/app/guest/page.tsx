@@ -247,7 +247,8 @@ function GuestContent() {
   const venueParam = searchParams.get("venue");
   const tableParam = searchParams.get("table");
   const eventParam = searchParams.get("event") || searchParams.get("code");
-
+  const connectParam = searchParams.get("connect");
+  const scanParam = searchParams.get("scan");
   const modeParam = searchParams.get("mode")?.toUpperCase();
   const [activeMode, setActiveMode] = useState<"DJ" | "KARAOKE">(() => {
     if (modeParam === "DJ" || modeParam === "KARAOKE") {
@@ -928,8 +929,8 @@ function GuestContent() {
     const effectiveSlug =
       overrideSlug !== undefined ? overrideSlug : selectedConnectVenueSlug || venueParam;
 
-    // Si el cliente aún no tiene sesión ni eligió un local o evento, no adivinar mesas de otro local
-    if (!session && !effectiveSlug && !eventParam) {
+    // Si el cliente aún no tiene sesión (o abrió el escáner QR desde "Mi Mesa") y no eligió local/evento, no adivinar mesas de otro local
+    if ((!session || forceConnectScreen) && !effectiveSlug && !eventParam) {
       setPublicTables([]);
       setPublicSectors([]);
       setResolvedPublicTenant(null);
@@ -978,7 +979,12 @@ function GuestContent() {
     }
   }, [loadingSession, session]);
 
+  const [forceConnectScreen, setForceConnectScreen] = useState<boolean>(() =>
+    Boolean(connectParam || scanParam)
+  );
+
   const [dismissConnectScreen, setDismissConnectScreen] = useState(() => {
+    if (connectParam || scanParam) return false;
     if (typeof window !== "undefined") {
       try {
         return sessionStorage.getItem("vidjs_guest_dismiss_connect") === "true";
@@ -986,6 +992,23 @@ function GuestContent() {
     }
     return false;
   });
+
+  // Cuando el usuario entra desde el botón QR / "Mi Mesa" (?connect=1 o ?scan=1),
+  // siempre mostrar la pantalla de escaneo QR y selector de local (nunca saltar directo a un local previo).
+  useEffect(() => {
+    if (connectParam || scanParam) {
+      setForceConnectScreen(true);
+      setDismissConnectScreen(false);
+      if (typeof window !== "undefined") {
+        try {
+          sessionStorage.removeItem("vidjs_guest_dismiss_connect");
+        } catch {}
+      }
+      if (scanParam) {
+        setIsQrScannerOpen(true);
+      }
+    }
+  }, [connectParam, scanParam]);
 
   const handleReturnToClient = () => {
     if (typeof window !== "undefined") {
@@ -1339,6 +1362,7 @@ function GuestContent() {
           }
         }
       }
+      setForceConnectScreen(false);
       setDismissConnectScreen(true);
       setActiveTab("contest");
     } finally {
@@ -1347,20 +1371,23 @@ function GuestContent() {
   };
 
   const scopedTenantSlug =
-    session?.tenant?.slug ||
+    (!forceConnectScreen ? session?.tenant?.slug : null) ||
     resolvedPublicTenant?.slug ||
     selectedConnectVenueSlug ||
     venueParam ||
     null;
 
   const scopedTenantId =
-    session?.tenant?.id ||
+    (!forceConnectScreen ? session?.tenant?.id : null) ||
     resolvedPublicTenant?.id ||
     availableVenues.find((v) => v.slug === selectedConnectVenueSlug)?.id ||
     null;
 
   const isInsideSpecificVenue = Boolean(
-    session?.tenant?.id || selectedConnectVenueSlug || eventParam || resolvedPublicTenant
+    (!forceConnectScreen && session?.tenant?.id) ||
+      selectedConnectVenueSlug ||
+      eventParam ||
+      resolvedPublicTenant
   );
 
   // Al cambiar de local elegido en Paso 1 -> Paso 2 (o volver atrás), recargar el certamen exclusivo de ese local
@@ -2433,7 +2460,7 @@ function GuestContent() {
     );
   }
 
-  if (!loadingSession && !session && !dismissConnectScreen) {
+  if (!loadingSession && (forceConnectScreen || (!session && !dismissConnectScreen))) {
     const hasSelectedVenue = Boolean(selectedConnectVenueSlug || eventParam || resolvedPublicTenant);
     const filteredTables = publicTables.filter(
       (t) => selectedTableSector === "ALL" || t.sectorId === selectedTableSector || t.sectorName === selectedTableSector
@@ -2504,6 +2531,27 @@ function GuestContent() {
           <Camera className="w-5 h-5" />
           <span>Escanear QR del Local o Mesa</span>
         </button>
+
+        {/* Acceso opcional si el cliente ya tiene una sesión de mesa activa */}
+        {session && forceConnectScreen && (
+          <div className="p-3 rounded-2xl bg-emerald-950/35 border border-emerald-500/35 flex items-center justify-between gap-2.5 text-left">
+            <div className="min-w-0">
+              <p className="text-[10px] font-black uppercase tracking-wider text-emerald-400">
+                Sesión activa detectada
+              </p>
+              <p className="text-xs font-bold text-white truncate">
+                {session.tenant.name} · {session.table.label}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setForceConnectScreen(false)}
+              className="shrink-0 px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 text-[11px] font-black transition cursor-pointer active:scale-95"
+            >
+              Volver a mi mesa
+            </button>
+          </div>
+        )}
 
         {/* 🏆🎠 Carrusel Automático (5s): Concursos y Eventos de Usuarios CYNKO */}
         {guestCarouselSlides.length > 0 && (() => {
