@@ -47,14 +47,24 @@ export async function GET(req: NextRequest) {
     }
 
     if (!targetTenantId && venueParam) {
-      const venue = await prisma.venue.findFirst({
-        where: {
-          OR: [{ slug: venueParam }, { id: venueParam }],
-        },
-        select: { tenantId: true },
-      });
+      const [venue, tenant] = await Promise.all([
+        prisma.venue.findFirst({
+          where: {
+            OR: [{ slug: venueParam }, { id: venueParam }],
+          },
+          select: { tenantId: true },
+        }),
+        prisma.tenant.findFirst({
+          where: {
+            OR: [{ slug: venueParam }, { id: venueParam }],
+          },
+          select: { id: true },
+        }),
+      ]);
       if (venue) {
         targetTenantId = venue.tenantId;
+      } else if (tenant) {
+        targetTenantId = tenant.id;
       }
     }
 
@@ -94,17 +104,17 @@ export async function GET(req: NextRequest) {
               }
             : {}),
         });
-        // Si no se encuentra con el filtro estricto de eventId, buscar cualquier certamen del tenant
+        // Si no se encuentra con el filtro estricto de eventId, buscar cualquier certamen del MISMO local/tenant
         whereConditions.push({
           tenantId: targetTenantId,
           status: { in: ["ACTIVE", "REGISTRATION"] },
         });
+      } else {
+        // Fallback global únicamente si NO se eligió ningún local/establecimiento
+        whereConditions.push({
+          status: { in: ["ACTIVE", "REGISTRATION"] },
+        });
       }
-
-      // Fallback global a cualquier concurso activo
-      whereConditions.push({
-        status: { in: ["ACTIVE", "REGISTRATION"] },
-      });
 
       for (const where of whereConditions) {
         activeContest = await prisma.karaokeContest.findFirst({
@@ -175,6 +185,7 @@ export async function GET(req: NextRequest) {
 
     const payload = {
       id: activeContest.id,
+      tenantId: activeContest.tenantId,
       name: activeContest.name,
       code: activeContest.code,
       status: activeContest.status,

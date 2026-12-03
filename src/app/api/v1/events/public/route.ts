@@ -640,10 +640,19 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: true, event: DEFAULT_SAMPLE_EVENTS[0] });
     }
 
-    // 2. Return all published events (DB events merged with sample events)
+    // 2. Return published events (filtered strictly by tenant when tenantId/tenantSlug is provided)
+    const tenantIdParam = searchParams.get("tenantId")?.trim() || null;
+    const tenantSlugParam = searchParams.get("tenantSlug")?.trim() || null;
+    const isTenantScoped = Boolean(tenantIdParam || tenantSlugParam);
+
     const dbEvents = await prisma.event.findMany({
       where: {
         status: { in: ["ACTIVE", "PUBLISHED"] },
+        ...(tenantIdParam
+          ? { tenantId: tenantIdParam }
+          : tenantSlugParam
+          ? { tenant: { slug: tenantSlugParam } }
+          : {}),
       },
       include: {
         tenant: {
@@ -745,6 +754,7 @@ export async function GET(req: NextRequest) {
         likesCount: 88,
         isPersonalParty: isPersonalOrCasual,
         isPersonalOrCasual,
+        tenantSlug: dbEvent.tenant?.slug,
         highlights: eventHighlights,
         tiers: dbEvent.accreditationTypes.map((t) => {
           const count = t._count.participants;
@@ -781,12 +791,14 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    // Merge DB events with default sample events (prevent duplicates by code)
+    // When scoped to a specific venue/tenant, return ONLY that venue's scheduled events (no global samples)
     const existingCodes = new Set(formattedDbEvents.map((e) => e.code));
-    const allEvents = [
-      ...formattedDbEvents,
-      ...DEFAULT_SAMPLE_EVENTS.filter((e) => !existingCodes.has(e.code)),
-    ];
+    const allEvents = isTenantScoped
+      ? formattedDbEvents
+      : [
+          ...formattedDbEvents,
+          ...DEFAULT_SAMPLE_EVENTS.filter((e) => !existingCodes.has(e.code)),
+        ];
 
     return NextResponse.json({
       success: true,

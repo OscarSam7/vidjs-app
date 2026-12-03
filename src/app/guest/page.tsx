@@ -1095,17 +1095,30 @@ function GuestContent() {
     }
   };
 
-  // 🏆 Cargar certamen activo públicamente (para comensales en mesa o remotos)
-  const fetchPublicActiveContest = async () => {
+  // 🏆 Cargar certamen activo públicamente (si hay local elegido, SOLO del local elegido)
+  const fetchPublicActiveContest = async (venueSlugOverride?: string | null) => {
     try {
+      const targetVenue =
+        venueSlugOverride !== undefined
+          ? venueSlugOverride
+          : sessionRef.current?.tenant?.slug ||
+            session?.tenant?.slug ||
+            resolvedPublicTenant?.slug ||
+            selectedConnectVenueSlug ||
+            venueParam ||
+            "";
       const codeQuery =
         eventParam ||
-        venueParam ||
         sessionRef.current?.event?.code ||
         session?.event?.code ||
         "";
-      const url = codeQuery
-        ? `/api/v1/contest/active?code=${encodeURIComponent(codeQuery)}`
+
+      const params = new URLSearchParams();
+      if (targetVenue) params.set("venue", targetVenue);
+      if (codeQuery) params.set("code", codeQuery);
+
+      const url = params.toString()
+        ? `/api/v1/contest/active?${params.toString()}`
         : `/api/v1/contest/active`;
       const contestRes = await fetch(url);
       if (contestRes.ok) {
@@ -1333,6 +1346,29 @@ function GuestContent() {
     }
   };
 
+  const scopedTenantSlug =
+    session?.tenant?.slug ||
+    resolvedPublicTenant?.slug ||
+    selectedConnectVenueSlug ||
+    venueParam ||
+    null;
+
+  const scopedTenantId =
+    session?.tenant?.id ||
+    resolvedPublicTenant?.id ||
+    availableVenues.find((v) => v.slug === selectedConnectVenueSlug)?.id ||
+    null;
+
+  const isInsideSpecificVenue = Boolean(
+    session?.tenant?.id || selectedConnectVenueSlug || eventParam || resolvedPublicTenant
+  );
+
+  // Al cambiar de local elegido en Paso 1 -> Paso 2 (o volver atrás), recargar el certamen exclusivo de ese local
+  useEffect(() => {
+    fetchPublicActiveContest(scopedTenantSlug);
+    setGuestCarouselIdx(0);
+  }, [scopedTenantSlug]);
+
   const guestCarouselSlides = useMemo(() => {
     type CarouselSlide =
       | {
@@ -1363,11 +1399,29 @@ function GuestContent() {
           ctaLabel: string;
         };
 
+    const matchesScopedVenue = (
+      tenant?: { id?: string | null; slug?: string | null } | null,
+      fallbackTenantId?: string | null
+    ) => {
+      if (!isInsideSpecificVenue) return true;
+      if (scopedTenantId && (tenant?.id === scopedTenantId || fallbackTenantId === scopedTenantId)) {
+        return true;
+      }
+      if (scopedTenantSlug && tenant?.slug && tenant.slug.toLowerCase() === scopedTenantSlug.toLowerCase()) {
+        return true;
+      }
+      return false;
+    };
+
     const slides: CarouselSlide[] = [];
     const seenContestIds = new Set<string>();
 
-    // 1. Concurso prioritario del local/sesión actual (si existe)
-    if (activeContestInfo) {
+    // 1. Concurso prioritario del local/sesión actual (si corresponde al local elegido)
+    if (
+      activeContestInfo &&
+      (!isInsideSpecificVenue ||
+        matchesScopedVenue(null, (activeContestInfo as any).tenantId))
+    ) {
       seenContestIds.add(activeContestInfo.id);
       slides.push({
         key: `contest-${activeContestInfo.id}`,
@@ -1384,9 +1438,10 @@ function GuestContent() {
       });
     }
 
-    // 2. Todos los concursos activos o con inscripciones abiertas de usuarios CYNKO
+    // 2. Concursos activos o con inscripciones abiertas (global en Paso 1; solo del local elegido en Paso 2)
     for (const c of guestExploreFeed.contests) {
       if (seenContestIds.has(c.id)) continue;
+      if (!matchesScopedVenue(c.tenant)) continue;
       seenContestIds.add(c.id);
       slides.push({
         key: `contest-${c.id}`,
@@ -1403,9 +1458,10 @@ function GuestContent() {
       });
     }
 
-    // 3. Eventos activos/publicados de usuarios registrados en CYNKO (excluyendo privados)
+    // 3. Eventos programados (global en Paso 1; únicamente los eventos programados de ESE local cuando ya entró al local)
     for (const ev of guestExploreFeed.events) {
       if (ev.status === "DRAFT" || ev.partyVisibility === "PRIVATE") continue;
+      if (!matchesScopedVenue(ev.tenant)) continue;
       const dateLabel = ev.startsAt
         ? new Date(ev.startsAt).toLocaleDateString("es-PY", {
             weekday: "short",
@@ -1432,47 +1488,49 @@ function GuestContent() {
       });
     }
 
-    // 4. Eventos promocionados aprobados en el carrusel CYNKO
-    for (const p of guestExploreFeed.promotedEvents) {
-      const cleanPhone = (p.organizerPhone || "").replace(/[^\d]/g, "");
-      const hasQr = Boolean(p.enableQrTickets);
-      const waMsg = encodeURIComponent(
-        `Hola! Vi el evento "${p.eventName}" en CYNKO y quiero información / entradas.`
-      );
-      const dateLabel = p.eventDate
-        ? new Date(p.eventDate).toLocaleDateString("es-PY", {
-            weekday: "short",
-            day: "numeric",
-            month: "short",
-          })
-        : p.eventType || "Evento";
+    // 4. Eventos promocionados externos SOLO en el lobby general (NO dentro de un local específico)
+    if (!isInsideSpecificVenue) {
+      for (const p of guestExploreFeed.promotedEvents) {
+        const cleanPhone = (p.organizerPhone || "").replace(/[^\d]/g, "");
+        const hasQr = Boolean(p.enableQrTickets);
+        const waMsg = encodeURIComponent(
+          `Hola! Vi el evento "${p.eventName}" en CYNKO y quiero información / entradas.`
+        );
+        const dateLabel = p.eventDate
+          ? new Date(p.eventDate).toLocaleDateString("es-PY", {
+              weekday: "short",
+              day: "numeric",
+              month: "short",
+            })
+          : p.eventType || "Evento";
 
-      slides.push({
-        key: `promo-${p.id}`,
-        kind: "EVENT",
-        eventCode: `PROMO-${p.id}`,
-        badge: "Evento Destacado CYNKO",
-        dateLabel,
-        title: p.eventName,
-        description:
-          p.description ||
-          `${p.eventType} en ${p.locationName}${p.city ? `, ${p.city}` : ""}.`,
-        locationLabel: `${p.locationName}${p.city ? `, ${p.city}` : ""}`,
-        organizerLabel: p.organizerName,
-        bannerUrl: p.bannerUrl || null,
-        href: hasQr
-          ? `/eventos/PROMO-${encodeURIComponent(p.id)}`
-          : cleanPhone
-          ? `https://wa.me/${cleanPhone}?text=${waMsg}`
-          : `/eventos/PROMO-${encodeURIComponent(p.id)}`,
-        external: !hasQr && Boolean(cleanPhone),
-        priceLabel: p.ticketPriceLabel || null,
-        ctaLabel: hasQr ? "Ver Evento y Entradas QR" : "Ver Evento e Inscribirme",
-      });
+        slides.push({
+          key: `promo-${p.id}`,
+          kind: "EVENT",
+          eventCode: `PROMO-${p.id}`,
+          badge: "Evento Destacado CYNKO",
+          dateLabel,
+          title: p.eventName,
+          description:
+            p.description ||
+            `${p.eventType} en ${p.locationName}${p.city ? `, ${p.city}` : ""}.`,
+          locationLabel: `${p.locationName}${p.city ? `, ${p.city}` : ""}`,
+          organizerLabel: p.organizerName,
+          bannerUrl: p.bannerUrl || null,
+          href: hasQr
+            ? `/eventos/PROMO-${encodeURIComponent(p.id)}`
+            : cleanPhone
+            ? `https://wa.me/${cleanPhone}?text=${waMsg}`
+            : `/eventos/PROMO-${encodeURIComponent(p.id)}`,
+          external: !hasQr && Boolean(cleanPhone),
+          priceLabel: p.ticketPriceLabel || null,
+          ctaLabel: hasQr ? "Ver Evento y Entradas QR" : "Ver Evento e Inscribirme",
+        });
+      }
     }
 
     return slides;
-  }, [activeContestInfo, guestExploreFeed]);
+  }, [activeContestInfo, guestExploreFeed, isInsideSpecificVenue, scopedTenantId, scopedTenantSlug]);
 
   // Rotación automática cada 5 segundos
   useEffect(() => {
@@ -1517,7 +1575,14 @@ function GuestContent() {
 
     if (activeTab === "events" || activeTab === "hub") {
       setIsLoadingGuestEvents(true);
-      fetch("/api/v1/events/public")
+      const params = new URLSearchParams();
+      if (scopedTenantId) params.set("tenantId", scopedTenantId);
+      else if (scopedTenantSlug) params.set("tenantSlug", scopedTenantSlug);
+      const url = params.toString()
+        ? `/api/v1/events/public?${params.toString()}`
+        : "/api/v1/events/public";
+
+      fetch(url)
         .then((res) => res.json())
         .then((data) => {
           if (data.success && data.events) {
@@ -1527,7 +1592,7 @@ function GuestContent() {
         .catch((err) => console.error("Error loading guest events:", err))
         .finally(() => setIsLoadingGuestEvents(false));
     }
-  }, [activeTab]);
+  }, [activeTab, scopedTenantId, scopedTenantSlug]);
 
   useEffect(() => {
     if (isManageTableOpen || !session) {
