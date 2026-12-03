@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId } from "react";
+import React from "react";
 
 interface ZynkoLogoProps {
   size?: "xs" | "sm" | "md" | "lg" | "xl";
@@ -19,11 +19,11 @@ export function ZynkoLogo({
 }: ZynkoLogoProps) {
   // Dimensiones según tamaño
   const sizeConfig = {
-    xs: { text: "text-base tracking-wider", oSize: 18, containerH: "h-5" },
-    sm: { text: "text-lg tracking-wider", oSize: 22, containerH: "h-6" },
-    md: { text: "text-2xl tracking-widest", oSize: 28, containerH: "h-8" },
-    lg: { text: "text-4xl tracking-widest", oSize: 42, containerH: "h-12" },
-    xl: { text: "text-5xl tracking-[0.2em]", oSize: 56, containerH: "h-16" },
+    xs: { text: "text-base tracking-wider", oSize: 22, containerH: "h-6" },
+    sm: { text: "text-lg tracking-wider", oSize: 28, containerH: "h-7" },
+    md: { text: "text-2xl tracking-widest", oSize: 34, containerH: "h-9" },
+    lg: { text: "text-4xl tracking-widest", oSize: 48, containerH: "h-12" },
+    xl: { text: "text-5xl tracking-[0.2em]", oSize: 64, containerH: "h-16" },
   }[size];
 
   // Configuración de módulos multicolor
@@ -38,110 +38,16 @@ export function ZynkoLogo({
       }[module]
     : null;
 
-  const rawId = useId();
-  const uid = rawId.replace(/:/g, "");
-
-  // Icono SVG Oficial CYNKO: Mitad Izquierda QR + Nodos (Oro VIP) + Mitad Derecha Vinilo Titanium con acento Magenta
+  // Emblema Oficial CYNKO: 3 Nodos QR (Cian, Verde Esmeralda, Ámbar) + Vinilo Obsidiana y Brazo Oscuro
   const VinylIcon = ({ pxSize }: { pxSize: number }) => (
-    <svg
+    <img
+      src="/icons/icon-192x192.png?v=2"
+      alt="CYNKO"
       width={pxSize}
       height={pxSize}
-      viewBox="0 0 100 100"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      className="inline-block shrink-0 transition-transform duration-300 hover:rotate-12"
-      style={{
-        filter:
-          "drop-shadow(0 0 6px rgba(251, 191, 36, 0.45)) drop-shadow(0 0 8px rgba(224, 36, 195, 0.45))",
-      }}
-    >
-      <defs>
-        <clipPath id={`${uid}_clipL`}>
-          <rect x="0" y="0" width="50" height="100" />
-        </clipPath>
-        <clipPath id={`${uid}_clipR`}>
-          <rect x="50" y="0" width="50" height="100" />
-        </clipPath>
-        {/* Oro VIP (Mitad Izquierda) */}
-        <linearGradient id={`${uid}_gold`} x1="10" y1="10" x2="50" y2="90" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#fde047" />
-          <stop offset="55%" stopColor="#fbbf24" />
-          <stop offset="100%" stopColor="#f59e0b" />
-        </linearGradient>
-        {/* Titanium Metálico (Disco Vinilo Derecho) */}
-        <linearGradient id={`${uid}_tit`} x1="50" y1="10" x2="92" y2="90" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#ffffff" />
-          <stop offset="50%" stopColor="#cbd5e1" />
-          <stop offset="100%" stopColor="#94a3b8" />
-        </linearGradient>
-        {/* División Central Oro -> Blanco -> Magenta */}
-        <linearGradient id={`${uid}_div`} x1="50" y1="0" x2="50" y2="100" gradientUnits="userSpaceOnUse">
-          <stop offset="0%" stopColor="#fde047" />
-          <stop offset="50%" stopColor="#ffffff" />
-          <stop offset="100%" stopColor="#ff6bf0" />
-        </linearGradient>
-      </defs>
-
-      {/* Mitad Izquierda: QR + Nodos en Oro VIP */}
-      <g clipPath={`url(#${uid}_clipL)`}>
-        <circle cx="50" cy="50" r="42" stroke={`url(#${uid}_gold)`} strokeWidth="4.2" fill="none" />
-        <path
-          d="M35 28.5 L42 35 L50 50 M27 50 L50 50 M35 71.5 L42 65 L50 50"
-          stroke="#fbbf24"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          opacity="0.78"
-          fill="none"
-        />
-        <rect x="22" y="22" width="12" height="12" rx="3" stroke="#fde047" strokeWidth="2.6" fill="#07070c" />
-        <rect x="26" y="26" width="4" height="4" rx="1" fill="#ffffff" />
-        <rect x="15" y="44" width="12" height="12" rx="3" fill="#fbbf24" />
-        <rect x="22" y="66" width="12" height="12" rx="3" stroke="#f59e0b" strokeWidth="2.6" fill="#07070c" />
-        <rect x="26" y="70" width="4" height="4" rx="1" fill="#f59e0b" />
-      </g>
-
-      {/* Mitad Derecha: Disco Vinilo Titanium */}
-      <g clipPath={`url(#${uid}_clipR)`}>
-        <circle cx="50" cy="50" r="42" stroke={`url(#${uid}_tit)`} strokeWidth="4.2" fill="none" />
-        <circle cx="50" cy="50" r="32" stroke="#e2e8f0" strokeWidth="2.3" opacity="0.9" fill="none" />
-        <circle cx="50" cy="50" r="22.5" stroke="#cbd5e1" strokeWidth="2.3" opacity="0.92" fill="none" />
-        <circle cx="50" cy="50" r="13.5" stroke="#94a3b8" strokeWidth="2" opacity="0.85" fill="none" />
-      </g>
-
-      {/* Brazo de Tornamesa con acento Magenta Neón */}
-      <circle cx="87" cy="21" r="3.8" fill="#ff6bf0" />
-      <path
-        d="M87 21 L87 51 L70 68"
-        stroke="#ffffff"
-        strokeWidth="3.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        fill="none"
-      />
-      <rect
-        x="64"
-        y="66"
-        width="9.5"
-        height="5.2"
-        rx="2"
-        transform="rotate(-42 64 66)"
-        fill="#ff7bf2"
-      />
-
-      {/* División Central Neón + Eje Spindle */}
-      <line
-        x1="50"
-        y1="8"
-        x2="50"
-        y2="92"
-        stroke={`url(#${uid}_div)`}
-        strokeWidth="1.6"
-        strokeDasharray="2.5 3"
-        opacity="0.65"
-      />
-      <circle cx="50" cy="50" r="6.8" fill="#ffffff" />
-      <circle cx="50" cy="50" r="3.2" fill="#07070c" />
-    </svg>
+      style={{ width: pxSize, height: pxSize }}
+      className="inline-block shrink-0 rounded-[22%] object-cover shadow-[0_0_14px_rgba(245,158,11,0.28)] transition-transform duration-300 hover:scale-105"
+    />
   );
 
   if (variant === "icon") {
