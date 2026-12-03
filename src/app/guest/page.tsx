@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useRef, Suspense } from "react";
+import { useState, useEffect, useRef, useMemo, Suspense } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
@@ -567,6 +567,54 @@ function GuestContent() {
     requireConsumption: boolean;
     notes?: string | null;
   } | null>(null);
+
+  // 🎠 Carrusel de 5s en pantalla "¡Conéctate a tu Mesa!" (Concursos + Eventos de usuarios CYNKO)
+  const [guestExploreFeed, setGuestExploreFeed] = useState<{
+    contests: Array<{
+      id: string;
+      name: string;
+      description?: string | null;
+      code: string;
+      status: string;
+      coverUrl?: string | null;
+      registrationFee?: number | null;
+      scheduledDate?: string | null;
+      stageTitle?: string;
+      tenant?: { id: string; name: string; slug: string; logoUrl?: string | null } | null;
+    }>;
+    events: Array<{
+      id: string;
+      name: string;
+      description?: string | null;
+      code: string;
+      status: string;
+      startsAt?: string | null;
+      bannerUrl?: string | null;
+      eventType?: string | null;
+      locationName?: string | null;
+      address?: string | null;
+      partyVisibility?: "PUBLIC" | "PRIVATE";
+      isPersonalParty?: boolean;
+      tenant?: { id: string; name: string; slug: string; logoUrl?: string | null } | null;
+    }>;
+    promotedEvents: Array<{
+      id: string;
+      eventName: string;
+      eventType: string;
+      eventDate: string;
+      locationName: string;
+      city?: string | null;
+      description?: string | null;
+      bannerUrl?: string | null;
+      ticketPriceLabel?: string | null;
+      organizerName: string;
+      organizerPhone?: string | null;
+      enableQrTickets?: boolean;
+    }>;
+  }>({ contests: [], events: [], promotedEvents: [] });
+  const [guestCarouselIdx, setGuestCarouselIdx] = useState(0);
+  const [guestCarouselPaused, setGuestCarouselPaused] = useState(false);
+  const [openingContestId, setOpeningContestId] = useState<string | null>(null);
 
   // Catálogo state
   const [songs, setSongs] = useState<Song[]>([]);
@@ -1242,9 +1290,209 @@ function GuestContent() {
     }
   };
 
+  const fetchGuestCarouselFeed = async () => {
+    try {
+      const res = await fetch("/api/v1/client/explore", { cache: "no-store" });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.success && json.data) {
+          setGuestExploreFeed({
+            contests: Array.isArray(json.data.contests) ? json.data.contests : [],
+            events: Array.isArray(json.data.events) ? json.data.events : [],
+            promotedEvents: Array.isArray(json.data.promotedEvents) ? json.data.promotedEvents : [],
+          });
+        }
+      }
+    } catch {
+      // Silencioso
+    }
+  };
+
+  const handleOpenContestFromCarousel = async (contestId: string) => {
+    try {
+      setOpeningContestId(contestId);
+      if (!activeContestInfo || activeContestInfo.id !== contestId) {
+        const res = await fetch(`/api/v1/contest/active?contestId=${encodeURIComponent(contestId)}`);
+        if (res.ok) {
+          const json = await res.json();
+          if (json?.data) {
+            setActiveContestInfo(json.data);
+            if (json.data.activePerformance) {
+              setActiveContestVote({
+                contestId: json.data.id,
+                performance: json.data.activePerformance,
+              });
+            }
+          }
+        }
+      }
+      setDismissConnectScreen(true);
+      setActiveTab("contest");
+    } finally {
+      setOpeningContestId(null);
+    }
+  };
+
+  const guestCarouselSlides = useMemo(() => {
+    type CarouselSlide =
+      | {
+          key: string;
+          kind: "CONTEST";
+          contestId: string;
+          status: string;
+          stageTitle: string;
+          title: string;
+          description: string;
+          registrationFee: number;
+          organizerLabel?: string | null;
+        }
+      | {
+          key: string;
+          kind: "EVENT";
+          eventCode: string;
+          badge: string;
+          dateLabel: string;
+          title: string;
+          description: string;
+          locationLabel: string;
+          organizerLabel?: string | null;
+          bannerUrl?: string | null;
+          href: string;
+          external?: boolean;
+          priceLabel?: string | null;
+          ctaLabel: string;
+        };
+
+    const slides: CarouselSlide[] = [];
+    const seenContestIds = new Set<string>();
+
+    // 1. Concurso prioritario del local/sesión actual (si existe)
+    if (activeContestInfo) {
+      seenContestIds.add(activeContestInfo.id);
+      slides.push({
+        key: `contest-${activeContestInfo.id}`,
+        kind: "CONTEST",
+        contestId: activeContestInfo.id,
+        status: activeContestInfo.status,
+        stageTitle: activeContestInfo.stageTitle || "Gala de Karaoke",
+        title: activeContestInfo.name,
+        description:
+          activeContestInfo.description ||
+          "Compite en el escenario o participa votando por tus cantantes favoritos.",
+        registrationFee: activeContestInfo.registrationFee || 0,
+        organizerLabel: null,
+      });
+    }
+
+    // 2. Todos los concursos activos o con inscripciones abiertas de usuarios CYNKO
+    for (const c of guestExploreFeed.contests) {
+      if (seenContestIds.has(c.id)) continue;
+      seenContestIds.add(c.id);
+      slides.push({
+        key: `contest-${c.id}`,
+        kind: "CONTEST",
+        contestId: c.id,
+        status: c.status,
+        stageTitle: c.stageTitle || "Gala de Karaoke",
+        title: c.name,
+        description:
+          c.description ||
+          "Compite en el escenario o participa votando por tus cantantes favoritos.",
+        registrationFee: c.registrationFee || 0,
+        organizerLabel: c.tenant?.name || null,
+      });
+    }
+
+    // 3. Eventos activos/publicados de usuarios registrados en CYNKO (excluyendo privados)
+    for (const ev of guestExploreFeed.events) {
+      if (ev.status === "DRAFT" || ev.partyVisibility === "PRIVATE") continue;
+      const dateLabel = ev.startsAt
+        ? new Date(ev.startsAt).toLocaleDateString("es-PY", {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+          })
+        : ev.eventType || "Evento";
+
+      slides.push({
+        key: `event-${ev.id}`,
+        kind: "EVENT",
+        eventCode: ev.code,
+        badge: ev.status === "ACTIVE" ? "¡Evento en Vivo · CYNKO!" : "Evento Oficial CYNKO",
+        dateLabel,
+        title: ev.name,
+        description:
+          ev.description ||
+          `${ev.eventType || "Evento"} organizado por ${ev.tenant?.name || "Local CYNKO"}.`,
+        locationLabel: ev.locationName || ev.tenant?.name || "Local CYNKO",
+        organizerLabel: ev.tenant?.name || null,
+        bannerUrl: ev.bannerUrl || null,
+        href: `/eventos/${encodeURIComponent(ev.code)}`,
+        ctaLabel: "Ver Evento e Inscribirme",
+      });
+    }
+
+    // 4. Eventos promocionados aprobados en el carrusel CYNKO
+    for (const p of guestExploreFeed.promotedEvents) {
+      const cleanPhone = (p.organizerPhone || "").replace(/[^\d]/g, "");
+      const hasQr = Boolean(p.enableQrTickets);
+      const waMsg = encodeURIComponent(
+        `Hola! Vi el evento "${p.eventName}" en CYNKO y quiero información / entradas.`
+      );
+      const dateLabel = p.eventDate
+        ? new Date(p.eventDate).toLocaleDateString("es-PY", {
+            weekday: "short",
+            day: "numeric",
+            month: "short",
+          })
+        : p.eventType || "Evento";
+
+      slides.push({
+        key: `promo-${p.id}`,
+        kind: "EVENT",
+        eventCode: `PROMO-${p.id}`,
+        badge: "Evento Destacado CYNKO",
+        dateLabel,
+        title: p.eventName,
+        description:
+          p.description ||
+          `${p.eventType} en ${p.locationName}${p.city ? `, ${p.city}` : ""}.`,
+        locationLabel: `${p.locationName}${p.city ? `, ${p.city}` : ""}`,
+        organizerLabel: p.organizerName,
+        bannerUrl: p.bannerUrl || null,
+        href: hasQr
+          ? `/eventos/PROMO-${encodeURIComponent(p.id)}`
+          : cleanPhone
+          ? `https://wa.me/${cleanPhone}?text=${waMsg}`
+          : `/eventos/PROMO-${encodeURIComponent(p.id)}`,
+        external: !hasQr && Boolean(cleanPhone),
+        priceLabel: p.ticketPriceLabel || null,
+        ctaLabel: hasQr ? "Ver Evento y Entradas QR" : "Ver Evento e Inscribirme",
+      });
+    }
+
+    return slides;
+  }, [activeContestInfo, guestExploreFeed]);
+
+  // Rotación automática cada 5 segundos
+  useEffect(() => {
+    if (guestCarouselSlides.length <= 1 || guestCarouselPaused) return;
+    const timer = setInterval(() => {
+      setGuestCarouselIdx((prev) => (prev + 1) % guestCarouselSlides.length);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [guestCarouselSlides.length, guestCarouselPaused]);
+
+  useEffect(() => {
+    if (guestCarouselIdx >= guestCarouselSlides.length && guestCarouselSlides.length > 0) {
+      setGuestCarouselIdx(0);
+    }
+  }, [guestCarouselIdx, guestCarouselSlides.length]);
+
   useEffect(() => {
     loadSessionAndRequests();
     fetchPublicActiveContest();
+    fetchGuestCarouselFeed();
     loadAvailableVenues();
     loadPublicTables();
     fetchLiveQueue();
@@ -2192,50 +2440,191 @@ function GuestContent() {
           <span>Escanear QR del Local o Mesa</span>
         </button>
 
-        {/* 🏆 Tarjeta destacada de Concurso de Karaoke para Participación Presencial o Remota */}
-        {activeContestInfo && (
-          <div className="p-4 rounded-3xl bg-gradient-to-br from-amber-950/80 via-zinc-950 to-zinc-950 border-2 border-amber-500/70 text-left shadow-xl space-y-2.5">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="p-1.5 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                  <Trophy className="w-4 h-4 text-amber-400" />
-                </span>
-                <span className="text-[10px] font-black uppercase tracking-wider text-amber-400">
-                  {activeContestInfo.status === "REGISTRATION" ? "¡Inscripciones Abiertas!" : "¡Certamen de Karaoke en Vivo!"}
-                </span>
-              </div>
-              <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                {activeContestInfo.stageTitle}
-              </span>
-            </div>
-            <div>
-              <h3 className="text-sm font-black text-white">{activeContestInfo.name}</h3>
-              <p className="text-[11px] text-zinc-300 mt-1 leading-relaxed">
-                {activeContestInfo.description || "Compite en el escenario o participa votando por tus cantantes favoritos."}
-              </p>
-              {activeContestInfo.registrationFee && activeContestInfo.registrationFee > 0 ? (
-                <div className="mt-1.5 inline-block text-[11px] font-bold text-amber-300 bg-amber-950/60 px-2 py-0.5 rounded-lg border border-amber-500/30">
-                  💰 Inscripción: ${activeContestInfo.registrationFee.toLocaleString()}
+        {/* 🏆🎠 Carrusel Automático (5s): Concursos y Eventos de Usuarios CYNKO */}
+        {guestCarouselSlides.length > 0 && (() => {
+          const safeIdx = guestCarouselIdx % guestCarouselSlides.length;
+          const slide = guestCarouselSlides[safeIdx];
+          const totalSlides = guestCarouselSlides.length;
+
+          return (
+            <div
+              onMouseEnter={() => setGuestCarouselPaused(true)}
+              onMouseLeave={() => setGuestCarouselPaused(false)}
+              onTouchStart={() => setGuestCarouselPaused(true)}
+              onTouchEnd={() => setGuestCarouselPaused(false)}
+              className="space-y-2"
+            >
+              {slide.kind === "CONTEST" ? (
+                <div
+                  key={slide.key}
+                  className="relative overflow-hidden p-4 rounded-3xl bg-gradient-to-br from-amber-950/80 via-zinc-950 to-zinc-950 border-2 border-amber-500/70 text-left shadow-xl space-y-2.5 transition-all duration-300"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="p-1.5 rounded-xl bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
+                        <Trophy className="w-4 h-4 text-amber-400" />
+                      </span>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 truncate">
+                        {slide.status === "REGISTRATION" ? "¡Inscripciones Abiertas!" : "¡Certamen de Karaoke en Vivo!"}
+                      </span>
+                    </div>
+                    <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0 max-w-[46%] truncate">
+                      {slide.stageTitle}
+                    </span>
+                  </div>
+
+                  <div>
+                    <h3 className="text-sm font-black text-white leading-snug">{slide.title}</h3>
+                    {slide.organizerLabel && (
+                      <p className="text-[10px] font-semibold text-amber-200/80 mt-0.5 flex items-center gap-1">
+                        <Store className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{slide.organizerLabel}</span>
+                      </p>
+                    )}
+                    <p className="text-[11px] text-zinc-300 mt-1 leading-relaxed line-clamp-2">
+                      {slide.description}
+                    </p>
+                    {slide.registrationFee > 0 ? (
+                      <div className="mt-1.5 inline-block text-[11px] font-bold text-amber-300 bg-amber-950/60 px-2 py-0.5 rounded-lg border border-amber-500/30">
+                        💰 Inscripción: ${slide.registrationFee.toLocaleString()}
+                      </div>
+                    ) : (
+                      <div className="mt-1.5 inline-block text-[11px] font-bold text-emerald-300 bg-emerald-950/60 px-2 py-0.5 rounded-lg border border-emerald-500/30">
+                        🆓 Inscripción Gratuita
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={openingContestId === slide.contestId}
+                    onClick={() => handleOpenContestFromCarousel(slide.contestId)}
+                    className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-black font-black text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-95 disabled:opacity-60"
+                  >
+                    <Mic className="w-4 h-4" />
+                    <span>
+                      {openingContestId === slide.contestId
+                        ? "Abriendo certamen..."
+                        : "Ver Certamen e Inscribirme Ahora"}
+                    </span>
+                  </button>
                 </div>
               ) : (
-                <div className="mt-1.5 inline-block text-[11px] font-bold text-emerald-300 bg-emerald-950/60 px-2 py-0.5 rounded-lg border border-emerald-500/30">
-                  🆓 Inscripción Gratuita
+                <div
+                  key={slide.key}
+                  className="relative overflow-hidden p-4 rounded-3xl bg-gradient-to-br from-fuchsia-950/80 via-[#120d22] to-zinc-950 border-2 border-fuchsia-500/60 text-left shadow-xl space-y-2.5 transition-all duration-300"
+                >
+                  {slide.bannerUrl && (
+                    <div
+                      className="pointer-events-none absolute inset-0 opacity-15 bg-cover bg-center"
+                      style={{ backgroundImage: `url(${slide.bannerUrl})` }}
+                    />
+                  )}
+                  <div className="relative z-10 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="p-1.5 rounded-xl bg-fuchsia-500/20 text-fuchsia-300 border border-fuchsia-500/40 shrink-0">
+                        <Sparkles className="w-4 h-4 text-fuchsia-300" />
+                      </span>
+                      <span className="text-[10px] font-black uppercase tracking-wider text-fuchsia-300 truncate">
+                        {slide.badge}
+                      </span>
+                    </div>
+                    <span className="text-[9px] font-mono font-bold px-2 py-0.5 rounded-full bg-fuchsia-500/20 text-fuchsia-200 border border-fuchsia-500/40 shrink-0 flex items-center gap-1">
+                      <Calendar className="w-2.5 h-2.5" />
+                      <span>{slide.dateLabel}</span>
+                    </span>
+                  </div>
+
+                  <div className="relative z-10">
+                    <h3 className="text-sm font-black text-white leading-snug">{slide.title}</h3>
+                    <p className="text-[10px] font-semibold text-fuchsia-200/85 mt-0.5 flex items-center gap-1">
+                      <MapPin className="w-3 h-3 shrink-0 text-fuchsia-400" />
+                      <span className="truncate">{slide.locationLabel}</span>
+                    </p>
+                    <p className="text-[11px] text-zinc-300 mt-1 leading-relaxed line-clamp-2">
+                      {slide.description}
+                    </p>
+                    {slide.priceLabel && (
+                      <div className="mt-1.5 inline-block text-[11px] font-bold text-fuchsia-200 bg-fuchsia-950/60 px-2 py-0.5 rounded-lg border border-fuchsia-500/30">
+                        🎟️ {slide.priceLabel}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="relative z-10">
+                    {slide.external ? (
+                      <a
+                        href={slide.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-500 hover:from-purple-500 hover:via-fuchsia-500 hover:to-pink-400 text-white font-black text-xs transition-all flex items-center justify-center gap-2 shadow-md active:scale-95"
+                      >
+                        <Ticket className="w-4 h-4" />
+                        <span>{slide.ctaLabel}</span>
+                      </a>
+                    ) : (
+                      <Link
+                        href={slide.href}
+                        className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-purple-600 via-fuchsia-600 to-pink-500 hover:from-purple-500 hover:via-fuchsia-500 hover:to-pink-400 text-white font-black text-xs transition-all flex items-center justify-center gap-2 shadow-md active:scale-95"
+                      >
+                        <Ticket className="w-4 h-4" />
+                        <span>{slide.ctaLabel}</span>
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Controles e indicadores del carrusel (cada 5s) */}
+              {totalSlides > 1 && (
+                <div className="flex items-center justify-between px-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGuestCarouselIdx((prev) => (prev - 1 + totalSlides) % totalSlides)
+                    }
+                    className="w-7 h-7 rounded-full bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white flex items-center justify-center transition cursor-pointer active:scale-90"
+                    aria-label="Anterior"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+
+                  <div className="flex items-center gap-1.5">
+                    {guestCarouselSlides.map((s, idx) => (
+                      <button
+                        key={s.key}
+                        type="button"
+                        onClick={() => setGuestCarouselIdx(idx)}
+                        aria-label={`Ir a elemento ${idx + 1}`}
+                        className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                          idx === safeIdx
+                            ? s.kind === "CONTEST"
+                              ? "w-5 bg-amber-400"
+                              : "w-5 bg-fuchsia-400"
+                            : "w-1.5 bg-zinc-700 hover:bg-zinc-500"
+                        }`}
+                      />
+                    ))}
+                    <span className="ml-1 text-[10px] font-mono text-zinc-500">
+                      {safeIdx + 1}/{totalSlides}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGuestCarouselIdx((prev) => (prev + 1) % totalSlides)
+                    }
+                    className="w-7 h-7 rounded-full bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white flex items-center justify-center transition cursor-pointer active:scale-90"
+                    aria-label="Siguiente"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               )}
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setDismissConnectScreen(true);
-                setActiveTab("contest");
-              }}
-              className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-black font-black text-xs transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-95"
-            >
-              <Mic className="w-4 h-4" />
-              <span>Ver Certamen e Inscribirme Ahora</span>
-            </button>
-          </div>
-        )}
+          );
+        })()}
 
         {/* PASO 1: Elegir Local si todavía no seleccionó uno */}
         {!hasSelectedVenue ? (

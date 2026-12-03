@@ -11,10 +11,10 @@ export async function GET() {
       // Eventos activos o próximos con contador de sesiones en vivo (Pulse Live)
       prisma.event.findMany({
         where: {
-          status: { in: ["ACTIVE", "DRAFT"] },
+          status: { in: ["ACTIVE", "PUBLISHED", "DRAFT"] },
         },
         include: {
-          tenant: { select: { id: true, name: true, slug: true, logoUrl: true } },
+          tenant: { select: { id: true, name: true, slug: true, logoUrl: true, settings: true } },
           venue: { select: { id: true, name: true, address: true, whatsappNumber: true } },
           _count: {
             select: {
@@ -34,6 +34,7 @@ export async function GET() {
         },
         include: {
           tenant: { select: { id: true, name: true, slug: true, logoUrl: true } },
+          stages: { orderBy: { orderIndex: "asc" }, select: { id: true, title: true } },
         },
         orderBy: { createdAt: "desc" },
         take: 12,
@@ -101,22 +102,43 @@ export async function GET() {
     return NextResponse.json({
       success: true,
       data: {
-        events: events.map((ev) => ({
-          id: ev.id,
-          name: ev.name,
-          description: ev.description,
-          code: ev.code,
-          status: ev.status,
-          startsAt: ev.startsAt,
-          bannerUrl: ev.bannerUrl,
-          logoUrl: ev.logoUrl,
-          eventType: ev.eventType || "FIESTA",
-          locationName: ev.locationName || ev.venue?.name || ev.tenant?.name,
-          address: ev.address || ev.venue?.address,
-          isPublicRegistration: ev.isPublicRegistration,
-          tenant: ev.tenant,
-          pulseCount: (ev._count?.guestSessions || 0) + (ev._count?.songRequests || 0),
-        })),
+        events: events.map((ev) => {
+          let evSettings: Record<string, any> = {};
+          let tnSettings: Record<string, any> = {};
+          if (ev.settings) {
+            try { evSettings = JSON.parse(ev.settings) || {}; } catch {}
+          }
+          if (ev.tenant?.settings) {
+            try { tnSettings = JSON.parse(ev.tenant.settings) || {}; } catch {}
+          }
+          const partyVisibility: "PUBLIC" | "PRIVATE" =
+            evSettings?.partyVisibility === "PRIVATE" || tnSettings?.partyInvite?.visibility === "PRIVATE"
+              ? "PRIVATE"
+              : "PUBLIC";
+          const isPersonalParty =
+            evSettings?.isPersonalParty === true || tnSettings?.isPersonalParty === true;
+
+          return {
+            id: ev.id,
+            name: ev.name,
+            description: ev.description,
+            code: ev.code,
+            status: ev.status,
+            startsAt: ev.startsAt,
+            bannerUrl: ev.bannerUrl,
+            logoUrl: ev.logoUrl,
+            eventType: ev.eventType || "FIESTA",
+            locationName: ev.locationName || ev.venue?.name || ev.tenant?.name,
+            address: ev.address || ev.venue?.address,
+            isPublicRegistration: ev.isPublicRegistration,
+            partyVisibility,
+            isPersonalParty,
+            tenant: ev.tenant
+              ? { id: ev.tenant.id, name: ev.tenant.name, slug: ev.tenant.slug, logoUrl: ev.tenant.logoUrl }
+              : null,
+            pulseCount: (ev._count?.guestSessions || 0) + (ev._count?.songRequests || 0),
+          };
+        }),
         contests: contests.map((c) => ({
           id: c.id,
           name: c.name,
@@ -126,6 +148,10 @@ export async function GET() {
           coverUrl: c.coverUrl,
           registrationFee: c.registrationFee,
           scheduledDate: c.scheduledDate,
+          stageTitle:
+            c.stages.find((s) => s.id === c.activeStageId)?.title ||
+            c.stages[0]?.title ||
+            "Gala de Karaoke",
           tenant: c.tenant,
         })),
         flashDeals: flashDeals.map((d) => ({
