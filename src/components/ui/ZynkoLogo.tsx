@@ -38,15 +38,15 @@ export function ZynkoLogo({
       }[module]
     : null;
 
-  // Emblema Oficial CYNKO: 3 Nodos QR (Cian, Verde Esmeralda, Ámbar) + Vinilo Obsidiana y Brazo Oscuro
+  // Emblema Oficial CYNKO: 3 Nodos QR (Cian, Verde Esmeralda, Ámbar) + Vinilo Obsidiana y Brazo Oscuro sobre fondo blanco
   const VinylIcon = ({ pxSize }: { pxSize: number }) => (
     <img
-      src="/icons/icon-192x192.png?v=2"
+      src="/icons/icon-192x192.png?v=3"
       alt="CYNKO"
       width={pxSize}
       height={pxSize}
       style={{ width: pxSize, height: pxSize }}
-      className="inline-block shrink-0 rounded-[22%] object-cover shadow-[0_0_14px_rgba(245,158,11,0.28)] transition-transform duration-300 hover:scale-105"
+      className="inline-block shrink-0 rounded-[22%] object-cover bg-white ring-1 ring-black/10 shadow-[0_2px_10px_rgba(0,0,0,0.22)] transition-transform duration-300 hover:scale-105"
     />
   );
 
