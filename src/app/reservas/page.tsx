@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useParams } from "next/navigation";
 import {
   Sparkles,
   Calendar,
@@ -30,6 +30,12 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
+import {
+  VenueFloorPlanMap,
+  VenueFloorPlan,
+  FloorPlanTableItem,
+  normalizeFloorPlan,
+} from "@/components/reservations/VenueFloorPlanMap";
 
 interface Decoration {
   id: string;
@@ -67,12 +73,16 @@ interface VenueInfo {
   bankTaxId: string | null;
   bankAlias: string | null;
   whatsappNumber: string | null;
-  tables: Array<{ id: string; number: number; label: string; capacity: number; zone: string }>;
+  tables: FloorPlanTableItem[];
+  floorPlan?: VenueFloorPlan;
 }
 
 function ReservasClientContent() {
   const searchParams = useSearchParams();
-  const venueParam = searchParams.get("venue");
+  const routeParams = useParams();
+  const venueParam =
+    searchParams.get("venue") ||
+    (typeof routeParams?.slug === "string" ? routeParams.slug : null);
 
   // Data Loading
   const [isLoading, setIsLoading] = useState(true);
@@ -131,23 +141,35 @@ function ReservasClientContent() {
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  // Fetch Public Data
+  // Fetch Public Data (and live table availability for selectedDate)
   useEffect(() => {
     const fetchData = async () => {
-      setIsLoading(true);
+      setIsLoading((prev) => (venue ? prev : true));
       try {
-        const url = venueParam
-          ? `/api/v1/reservations/public?venue=${encodeURIComponent(venueParam)}`
+        const qs = new URLSearchParams();
+        if (venueParam) qs.set("venue", venueParam);
+        if (selectedDate) qs.set("date", selectedDate);
+        const url = qs.toString()
+          ? `/api/v1/reservations/public?${qs.toString()}`
           : `/api/v1/reservations/public`;
-        const res = await fetch(url);
+        const res = await fetch(url, { cache: "no-store" });
         const data = await res.json();
         if (data.success) {
           setVenue(data.venue);
           setPackages(data.packages || []);
           setActiveEvent(data.activeEvent);
 
-          // Auto-select first birthday package or first package
-          if (data.packages?.length > 0) {
+          // Limpiar mesa elegida si dejó de estar disponible para la nueva fecha
+          if (selectedTableId && data.venue?.tables) {
+            const stillAvail = data.venue.tables.find(
+              (t: FloorPlanTableItem) =>
+                t.id === selectedTableId && t.isAvailableForDate !== false
+            );
+            if (!stillAvail) setSelectedTableId(null);
+          }
+
+          // Auto-select first birthday package or first package (only if none selected yet)
+          if (!selectedPackageId && data.packages?.length > 0) {
             const bday = data.packages.find((p: PackageItem) => p.isBirthdayPackage) || data.packages[0];
             setSelectedPackageId(bday.id);
             if (bday.decorations?.length > 0) {
@@ -162,7 +184,7 @@ function ReservasClientContent() {
       }
     };
     fetchData();
-  }, [venueParam]);
+  }, [venueParam, selectedDate]);
 
   // Selected Package Object
   const selectedPackage = useMemo(() => {
@@ -698,6 +720,42 @@ function ReservasClientContent() {
                 })}
               </div>
             </div>
+
+            {/* Step 1.3: Mini Mapa Interactivo de Mesas & Camarotes Disponibles */}
+            {venue && (venue.tables?.length || 0) > 0 && (
+              <div className="bg-[#0F1E36] border border-[#263858] rounded-2xl p-5 sm:p-6 space-y-4 shadow-xl">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center justify-center font-black text-sm shrink-0">
+                      3
+                    </div>
+                    <div>
+                      <h2 className="text-base font-black text-white">
+                        Elige tu Mesa o Camarote Disponible
+                      </h2>
+                      <p className="text-xs text-slate-400">
+                        Ubicación real respecto al Escenario y la Barra para el {selectedDate}.
+                      </p>
+                    </div>
+                  </div>
+                  {selectedTableId && (
+                    <span className="px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-xs font-black">
+                      ✓ Seleccionada:{" "}
+                      {venue.tables.find((t) => t.id === selectedTableId)?.label || "Mesa"}
+                    </span>
+                  )}
+                </div>
+
+                <VenueFloorPlanMap
+                  mode="picker"
+                  tables={venue.tables}
+                  floorPlan={normalizeFloorPlan(venue.floorPlan, venue.tables)}
+                  selectedTableId={selectedTableId}
+                  onSelectTable={setSelectedTableId}
+                  venueName={venue.name}
+                />
+              </div>
+            )}
 
             {/* Bottom Button */}
             <div className="flex justify-end pt-4">

@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { handleApiError } from "@/lib/errors";
+import { normalizeFloorPlan } from "@/components/reservations/VenueFloorPlanMap";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
@@ -13,13 +16,23 @@ export async function GET(req: NextRequest) {
     if (venueSlug) {
       venue = await prisma.venue.findFirst({
         where: {
-          OR: [{ id: venueSlug }, { tenant: { slug: venueSlug } }],
+          OR: [{ id: venueSlug }, { slug: venueSlug }, { tenant: { slug: venueSlug } }],
         },
         include: {
-          tenant: { select: { id: true, name: true, slug: true, logoUrl: true } },
+          tenant: { select: { id: true, name: true, slug: true, logoUrl: true, settings: true } },
           tables: {
-            where: { active: true },
-            select: { id: true, number: true, label: true, capacity: true, zone: true },
+            where: { active: true, number: { lt: 90 } },
+            select: {
+              id: true,
+              number: true,
+              label: true,
+              capacity: true,
+              zone: true,
+              tableStatus: true,
+              posX: true,
+              posY: true,
+              sector: { select: { id: true, name: true } },
+            },
             orderBy: { number: "asc" },
           },
         },
@@ -36,10 +49,20 @@ export async function GET(req: NextRequest) {
             tables: { some: { active: true, number: { lt: 90 } } },
           },
           include: {
-            tenant: { select: { id: true, name: true, slug: true, logoUrl: true } },
+            tenant: { select: { id: true, name: true, slug: true, logoUrl: true, settings: true } },
             tables: {
               where: { active: true, number: { lt: 90 } },
-              select: { id: true, number: true, label: true, capacity: true, zone: true, tableStatus: true },
+              select: {
+                id: true,
+                number: true,
+                label: true,
+                capacity: true,
+                zone: true,
+                tableStatus: true,
+                posX: true,
+                posY: true,
+                sector: { select: { id: true, name: true } },
+              },
               orderBy: { number: "asc" },
             },
           },
@@ -48,10 +71,20 @@ export async function GET(req: NextRequest) {
         (await prisma.venue.findFirst({
           where: { active: true },
           include: {
-            tenant: { select: { id: true, name: true, slug: true, logoUrl: true } },
+            tenant: { select: { id: true, name: true, slug: true, logoUrl: true, settings: true } },
             tables: {
               where: { active: true, number: { lt: 90 } },
-              select: { id: true, number: true, label: true, capacity: true, zone: true, tableStatus: true },
+              select: {
+                id: true,
+                number: true,
+                label: true,
+                capacity: true,
+                zone: true,
+                tableStatus: true,
+                posX: true,
+                posY: true,
+                sector: { select: { id: true, name: true } },
+              },
               orderBy: { number: "asc" },
             },
           },
@@ -94,23 +127,53 @@ export async function GET(req: NextRequest) {
       };
     });
 
-    // 3. Obtener evento activo para esa fecha (si existe)
+    // 3. Obtener evento activo y mesas ya reservadas para esa fecha
     let activeEvent = null;
-    const targetDate = dateParam ? new Date(dateParam) : new Date();
+    const targetDate = dateParam ? new Date(`${dateParam}T12:00:00`) : new Date();
     const startOfDay = new Date(targetDate);
     startOfDay.setHours(0, 0, 0, 0);
     const endOfDay = new Date(targetDate);
     endOfDay.setHours(23, 59, 59, 999);
 
-    activeEvent = await prisma.event.findFirst({
-      where: {
-        venueId: venue.id,
-        startsAt: { lte: endOfDay },
-        endsAt: { gte: startOfDay },
-        status: { in: ["ACTIVE", "PUBLISHED"] },
-      },
-      select: { id: true, name: true, code: true, bannerUrl: true },
-    });
+    const [foundEvent, existingReservations] = await Promise.all([
+      prisma.event.findFirst({
+        where: {
+          venueId: venue.id,
+          startsAt: { lte: endOfDay },
+          endsAt: { gte: startOfDay },
+          status: { in: ["ACTIVE", "PUBLISHED"] },
+        },
+        select: { id: true, name: true, code: true, bannerUrl: true },
+      }),
+      prisma.tableReservation.findMany({
+        where: {
+          venueId: venue.id,
+          tableId: { not: null },
+          reservationDate: { gte: startOfDay, lte: endOfDay },
+          status: { in: ["PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN"] },
+        },
+        select: { tableId: true },
+      }),
+    ]);
+
+    activeEvent = foundEvent;
+    const reservedTableIds = new Set(
+      existingReservations.map((r) => r.tableId).filter(Boolean) as string[]
+    );
+
+    const tablesWithAvailability = (venue.tables || []).map((t: any) => ({
+      ...t,
+      isAvailableForDate: !reservedTableIds.has(t.id) && t.tableStatus !== "BLOCKED",
+    }));
+
+    let parsedTenantSettings: Record<string, any> = {};
+    if (venue.tenant?.settings) {
+      try {
+        parsedTenantSettings = JSON.parse(venue.tenant.settings) || {};
+      } catch {}
+    }
+
+    const floorPlan = normalizeFloorPlan(parsedTenantSettings.floorPlan, tablesWithAvailability);
 
     return NextResponse.json({
       success: true,
@@ -126,7 +189,8 @@ export async function GET(req: NextRequest) {
         bankTaxId: venue.bankTaxId,
         bankAlias: venue.bankAlias,
         whatsappNumber: venue.whatsappNumber,
-        tables: venue.tables,
+        tables: tablesWithAvailability,
+        floorPlan,
       },
       activeEvent,
       packages: parsedPackages,

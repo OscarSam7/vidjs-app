@@ -31,12 +31,20 @@ import {
   Maximize2,
   Calendar,
   ShieldCheck,
+  Map as MapIcon,
+  Save,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { VipSelectModal } from "@/components/ui/VipSelectModal";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { Select } from "@/components/ui/Select";
+import {
+  VenueFloorPlanMap,
+  VenueFloorPlan,
+  FloorPlanTableItem,
+  DEFAULT_FLOOR_LANDMARKS,
+} from "@/components/reservations/VenueFloorPlanMap";
 
 interface Decoration {
   id?: string;
@@ -76,11 +84,20 @@ interface VenueSettings {
 }
 
 export default function ReservationsDashboardPage() {
-  const [activeTab, setActiveTab] = useState<"packages" | "reservations" | "settings">("packages");
+  const [activeTab, setActiveTab] = useState<"packages" | "reservations" | "floorplan" | "settings">("packages");
   const [packages, setPackages] = useState<PackageItem[]>([]);
   const [venueSettings, setVenueSettings] = useState<VenueSettings | null>(null);
   const [liveReservations, setLiveReservations] = useState<any[]>([]);
   const [isLoadingReservations, setIsLoadingReservations] = useState(false);
+
+  // Mini Mapa del Local (Owner Floorplan Editor)
+  const [floorPlanTables, setFloorPlanTables] = useState<FloorPlanTableItem[]>([]);
+  const [floorPlan, setFloorPlan] = useState<VenueFloorPlan>({
+    landmarks: DEFAULT_FLOOR_LANDMARKS,
+    tablePositions: {},
+  });
+  const [isLoadingFloorPlan, setIsLoadingFloorPlan] = useState(false);
+  const [isSavingFloorPlan, setIsSavingFloorPlan] = useState(false);
   const [proofModalUrl, setProofModalUrl] = useState<string | null>(null);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -564,6 +581,33 @@ export default function ReservationsDashboardPage() {
         </button>
 
         <button
+          onClick={() => {
+            setActiveTab("floorplan");
+            if (floorPlanTables.length === 0) {
+              setIsLoadingFloorPlan(true);
+              fetch("/api/v1/reservations/floorplan", { cache: "no-store" })
+                .then((r) => r.json())
+                .then((json) => {
+                  if (json?.success) {
+                    setFloorPlanTables(json.tables || []);
+                    if (json.floorPlan) setFloorPlan(json.floorPlan);
+                  }
+                })
+                .catch(() => {})
+                .finally(() => setIsLoadingFloorPlan(false));
+            }
+          }}
+          className={`pb-3 text-xs font-bold transition-colors flex items-center gap-2 border-b-2 cursor-pointer ${
+            activeTab === "floorplan"
+              ? "border-amber-400 text-white"
+              : "border-transparent text-slate-400 hover:text-slate-300"
+          }`}
+        >
+          <MapIcon className="w-4 h-4 text-amber-400" />
+          <span>Mini Mapa (Mesas & Camarotes)</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab("settings")}
           className={`pb-3 text-xs font-bold transition-colors flex items-center gap-2 border-b-2 ${
             activeTab === "settings"
@@ -575,6 +619,77 @@ export default function ReservationsDashboardPage() {
           <span>Datos Bancarios (Transferencias) & WhatsApp</span>
         </button>
       </div>
+
+      {/* TAB: MINI MAPA INTERACTIVO DEL LOCAL (ESCENARIO, BARRA, MESAS Y CAMAROTES) */}
+      {activeTab === "floorplan" && (
+        <div className="bg-[#0F1E36] border border-[#263858] rounded-2xl p-5 sm:p-6 space-y-5 shadow-xl">
+          {isLoadingFloorPlan ? (
+            <div className="py-16 text-center text-slate-400 text-xs">
+              <Loader2 className="w-6 h-6 animate-spin text-amber-400 mx-auto mb-2" />
+              Cargando mesas, camarotes y plano del establecimiento...
+            </div>
+          ) : (
+            <>
+              <VenueFloorPlanMap
+                mode="editor"
+                tables={floorPlanTables}
+                floorPlan={floorPlan}
+                onChangeFloorPlan={setFloorPlan}
+                venueName={venueSettings?.name}
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/10">
+                <p className="text-[11px] text-slate-400">
+                  Tip: Toca cualquier mesa en el mapa para cambiarla entre <strong className="text-emerald-300">Mesa</strong> y <strong className="text-amber-300">Camarote VIP</strong>. Los clientes verán este mismo mapa en tiempo real al reservar.
+                </p>
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={isSavingFloorPlan}
+                  onClick={async () => {
+                    setIsSavingFloorPlan(true);
+                    setStatusMessage(null);
+                    try {
+                      const res = await fetch("/api/v1/reservations/floorplan", {
+                        method: "PUT",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(floorPlan),
+                      });
+                      const json = await res.json();
+                      if (json?.success) {
+                        setStatusMessage({
+                          type: "success",
+                          text: "Mini mapa guardado. Tus clientes ya pueden ver la ubicación de Escenario, Barra, Mesas y Camarotes.",
+                        });
+                      } else {
+                        setStatusMessage({
+                          type: "error",
+                          text: json?.error?.message || "No se pudo guardar el mini mapa.",
+                        });
+                      }
+                    } catch {
+                      setStatusMessage({
+                        type: "error",
+                        text: "Error de conexión al guardar el mini mapa.",
+                      });
+                    } finally {
+                      setIsSavingFloorPlan(false);
+                    }
+                  }}
+                  className="bg-gradient-to-r from-amber-500 to-fuchsia-600 hover:from-amber-400 hover:to-fuchsia-500 text-white font-black text-xs px-5 py-2.5 rounded-xl flex items-center gap-2 shadow-lg"
+                >
+                  {isSavingFloorPlan ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  <span>{isSavingFloorPlan ? "Guardando..." : "Guardar Mini Mapa"}</span>
+                </Button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       {/* TAB 1: PACKAGES & BIRTHDAY COMBOS */}
       {activeTab === "packages" && (
