@@ -676,9 +676,13 @@ export default function PublicEventLaunchPage({
                   </div>
 
                   <a
-                    href={`https://maps.google.com/?q=${encodeURIComponent(
-                      `${event.locationName} ${event.address}`
-                    )}`}
+                    href={
+                      event.mapUrl
+                        ? event.mapUrl
+                        : `https://maps.google.com/?q=${encodeURIComponent(
+                            `${event.locationName} ${event.address}`
+                          )}`
+                    }
                     target="_blank"
                     rel="noreferrer"
                     className="px-3 py-1.5 rounded-xl bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 text-xs font-bold flex items-center gap-1 shrink-0 transition-colors"

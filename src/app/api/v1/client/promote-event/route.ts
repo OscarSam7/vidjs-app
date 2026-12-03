@@ -51,6 +51,7 @@ const submitSchema = z.object({
   eventDate: z.string().min(4, "Selecciona la fecha del evento"),
   locationName: z.string().min(2, "Ingresa el lugar del evento"),
   city: z.string().optional(),
+  mapUrl: z.string().max(600).optional().or(z.literal("")),
   description: z.string().optional(),
   bannerUrl: z.string().optional(),
   ticketPriceLabel: z.string().optional(),
@@ -117,6 +118,11 @@ export async function POST(req: NextRequest) {
         eventDate: parsedEventDate,
         locationName: d.locationName.trim(),
         city: d.city?.trim() || null,
+        mapUrl: d.mapUrl?.trim()
+          ? /^https?:\/\//i.test(d.mapUrl.trim())
+            ? d.mapUrl.trim()
+            : `https://www.google.com/maps?q=${encodeURIComponent(d.mapUrl.trim())}`
+          : null,
         description: d.description?.trim() || null,
         bannerUrl: d.bannerUrl?.trim() || null,
         ticketPriceLabel: d.ticketPriceLabel?.trim() || null,

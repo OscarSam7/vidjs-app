@@ -13,6 +13,7 @@ export interface PublicEventItem {
   locationName: string;
   address: string;
   city: string;
+  mapUrl?: string | null;
   startsAt: string;
   endsAt?: string | null;
   timeSchedule?: string;
@@ -354,6 +355,7 @@ export async function GET(req: NextRequest) {
             locationName: promo.locationName,
             address: `${promo.locationName}${promo.city ? `, ${promo.city}` : ""}`,
             city: promo.city || "Asunción",
+            mapUrl: promo.mapUrl || null,
             startsAt: promo.eventDate.toISOString(),
             endsAt: null,
             timeSchedule: formattedDate,

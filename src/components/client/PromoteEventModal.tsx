@@ -26,6 +26,8 @@ import {
   Image as ImageIcon,
   Trash2,
   Link2,
+  Navigation,
+  ExternalLink,
 } from "lucide-react";
 
 interface PromoteEventModalProps {
@@ -149,6 +151,8 @@ export function PromoteEventModal({
 
   const [locationName, setLocationName] = useState("");
   const [city, setCity] = useState("Asunción");
+  const [mapUrl, setMapUrl] = useState("");
+  const [locatingGps, setLocatingGps] = useState(false);
   const [ticketPriceLabel, setTicketPriceLabel] = useState("");
   const [enableQrTickets, setEnableQrTickets] = useState(false);
   const [ticketBillingMode, setTicketBillingMode] = useState<"FIXED" | "PER_TICKET_GS" | "PER_TICKET_PERCENT">("FIXED");
@@ -307,6 +311,28 @@ export function PromoteEventModal({
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
+  const handleDetectGps = () => {
+    setError(null);
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setError("Tu navegador no soporta ubicación GPS. Puedes pegar un enlace de Google Maps.");
+      return;
+    }
+    setLocatingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude.toFixed(6);
+        const lng = pos.coords.longitude.toFixed(6);
+        setMapUrl(`https://www.google.com/maps?q=${lat},${lng}`);
+        setLocatingGps(false);
+      },
+      () => {
+        setError("No pudimos obtener tu ubicación GPS. Verificá los permisos o pegá el enlace de Google Maps.");
+        setLocatingGps(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -324,6 +350,7 @@ export function PromoteEventModal({
           eventDate: composedIsoDate,
           locationName,
           city,
+          mapUrl,
           ticketPriceLabel,
           bannerUrl,
           description,
@@ -736,6 +763,52 @@ export function PromoteEventModal({
                       placeholder="Ej: Asunción"
                       className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white focus:outline-none focus:border-amber-400"
                     />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                      <label className="text-[11px] font-bold text-zinc-300 flex items-center gap-1">
+                        <Navigation className="w-3 h-3 text-cyan-400" />
+                        <span>Ubicación GPS / Google Maps (Opcional)</span>
+                      </label>
+                      <button
+                        type="button"
+                        disabled={locatingGps}
+                        onClick={handleDetectGps}
+                        className="px-2.5 py-1 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-300 text-[10px] font-black flex items-center gap-1 cursor-pointer disabled:opacity-50 transition-all"
+                      >
+                        {locatingGps ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Navigation className="w-3 h-3" />
+                        )}
+                        <span>{locatingGps ? "Obteniendo GPS..." : "📍 Usar mi ubicación GPS"}</span>
+                      </button>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={mapUrl}
+                        onChange={(e) => setMapUrl(e.target.value)}
+                        placeholder="Pega enlace de Google Maps o usa tu GPS actual"
+                        className="flex-1 px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-cyan-400"
+                      />
+                      {mapUrl.trim() && (
+                        <a
+                          href={
+                            /^https?:\/\//i.test(mapUrl.trim())
+                              ? mapUrl.trim()
+                              : `https://www.google.com/maps?q=${encodeURIComponent(mapUrl.trim())}`
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-cyan-500/40 text-cyan-300 text-[11px] font-bold flex items-center gap-1 shrink-0"
+                          title="Verificar ubicación en Google Maps"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Ver Mapa</span>
+                        </a>
+                      )}
+                    </div>
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-[11px] font-bold text-zinc-300 mb-1">Precio Entrada (Opcional)</label>

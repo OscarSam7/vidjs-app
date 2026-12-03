@@ -12,6 +12,7 @@ import {
   Save,
   Calendar,
   MapPin,
+  Navigation,
 } from "lucide-react";
 
 export interface MyPromotedSubmission {
@@ -24,6 +25,7 @@ export interface MyPromotedSubmission {
   eventDate: string;
   locationName: string;
   city: string | null;
+  mapUrl?: string | null;
   description: string | null;
   bannerUrl: string | null;
   ticketPriceLabel: string | null;
@@ -66,6 +68,8 @@ export function EditPromotedEventModal({
   const [eventDate, setEventDate] = useState(submission ? toLocalDateTimeInput(submission.eventDate) : "");
   const [locationName, setLocationName] = useState(submission?.locationName || "");
   const [city, setCity] = useState(submission?.city || "");
+  const [mapUrl, setMapUrl] = useState(submission?.mapUrl || "");
+  const [locatingGps, setLocatingGps] = useState(false);
   const [description, setDescription] = useState(submission?.description || "");
   const [ticketPriceLabel, setTicketPriceLabel] = useState(submission?.ticketPriceLabel || "");
   const [bannerUrl, setBannerUrl] = useState(submission?.bannerUrl || "");
@@ -149,6 +153,7 @@ export function EditPromotedEventModal({
           eventDate,
           locationName,
           city,
+          mapUrl,
           description,
           bannerUrl,
           ticketPriceLabel,
@@ -277,6 +282,49 @@ export function EditPromotedEventModal({
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white focus:outline-none focus:border-amber-400"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <label className="text-[11px] font-bold text-zinc-300 flex items-center gap-1">
+                  <Navigation className="w-3 h-3 text-cyan-400" />
+                  <span>Ubicación GPS / Google Maps (Opcional)</span>
+                </label>
+                <button
+                  type="button"
+                  disabled={locatingGps}
+                  onClick={() => {
+                    if (typeof navigator === "undefined" || !navigator.geolocation) {
+                      setError("Tu navegador no soporta GPS.");
+                      return;
+                    }
+                    setLocatingGps(true);
+                    navigator.geolocation.getCurrentPosition(
+                      (pos) => {
+                        setMapUrl(
+                          `https://www.google.com/maps?q=${pos.coords.latitude.toFixed(6)},${pos.coords.longitude.toFixed(6)}`
+                        );
+                        setLocatingGps(false);
+                      },
+                      () => {
+                        setError("No se pudo obtener tu GPS.");
+                        setLocatingGps(false);
+                      },
+                      { enableHighAccuracy: true, timeout: 10000 }
+                    );
+                  }}
+                  className="px-2 py-0.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-300 text-[10px] font-black cursor-pointer disabled:opacity-50"
+                >
+                  {locatingGps ? "Obteniendo..." : "📍 Usar mi GPS"}
+                </button>
+              </div>
+              <input
+                type="text"
+                value={mapUrl}
+                onChange={(e) => setMapUrl(e.target.value)}
+                placeholder="Enlace de Google Maps o coordenadas GPS"
+                className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white focus:outline-none focus:border-cyan-400"
               />
             </div>
 

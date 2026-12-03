@@ -32,6 +32,7 @@ export interface PromotedSubmission {
   eventDate: string;
   locationName: string;
   city: string | null;
+  mapUrl?: string | null;
   description: string | null;
   bannerUrl: string | null;
   ticketPriceLabel: string | null;
@@ -479,6 +480,16 @@ export function PromotedEventsManager({ onPendingCountChange }: PromotedEventsMa
                           {s.locationName}
                           {s.city ? `, ${s.city}` : ""}
                         </span>
+                        {s.mapUrl && (
+                          <a
+                            href={s.mapUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[10px] font-bold text-cyan-300 hover:text-cyan-200 underline shrink-0"
+                          >
+                            📍 GPS
+                          </a>
+                        )}
                       </div>
                       <div className="flex items-center gap-1.5">
                         <Phone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />

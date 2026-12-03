@@ -41,6 +41,7 @@ const editSchema = z.object({
   eventDate: z.string().min(4, "Selecciona una fecha válida"),
   locationName: z.string().min(2, "Ingresa el lugar del evento").max(120),
   city: z.string().max(80).optional().nullable(),
+  mapUrl: z.string().max(600).optional().nullable(),
   description: z.string().max(1000).optional().nullable(),
   bannerUrl: z.string().optional().nullable(),
   ticketPriceLabel: z.string().max(80).optional().nullable(),
@@ -238,6 +239,14 @@ export async function PATCH(req: NextRequest) {
         eventDate: parsedDate,
         locationName: d.locationName.trim(),
         city: d.city !== undefined ? d.city?.trim() || null : existing.city,
+        mapUrl:
+          d.mapUrl !== undefined
+            ? d.mapUrl?.trim()
+              ? /^https?:\/\//i.test(d.mapUrl.trim())
+                ? d.mapUrl.trim()
+                : `https://www.google.com/maps?q=${encodeURIComponent(d.mapUrl.trim())}`
+              : null
+            : existing.mapUrl,
         description: d.description !== undefined ? d.description?.trim() || null : existing.description,
         bannerUrl: d.bannerUrl !== undefined ? d.bannerUrl?.trim() || null : existing.bannerUrl,
         ticketPriceLabel:

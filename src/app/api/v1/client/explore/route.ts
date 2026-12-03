@@ -210,6 +210,7 @@ export async function GET() {
           eventDate: p.eventDate,
           locationName: p.locationName,
           city: p.city,
+          mapUrl: p.mapUrl,
           description: p.description,
           bannerUrl: p.bannerUrl,
           ticketPriceLabel: p.ticketPriceLabel,
