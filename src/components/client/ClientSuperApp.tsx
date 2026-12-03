@@ -1036,138 +1036,48 @@ export default function ClientSuperApp() {
           const activeHeroSlide = featuredSlides.length > 0 ? featuredSlides[heroSlideIdx % featuredSlides.length] : null;
 
           return (
-          <div className="space-y-6">
-            {/* Hero Rápido de la Super App + Buscador Global */}
-            <div className="rounded-3xl bg-gradient-to-br from-fuchsia-950/60 via-zinc-900 to-amber-950/40 border border-white/10 p-5 sm:p-6 shadow-2xl relative overflow-hidden">
-              <div className="max-w-3xl space-y-3.5 relative z-10">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-300 text-[10px] font-black uppercase tracking-wider">
-                  <Flame className="w-3.5 h-3.5" />
-                  <span>Tu noche en una sola app</span>
-                </span>
-                <h1 className="text-2xl sm:text-3xl font-black text-white leading-tight">
-                  Locales, Eventos, Entradas, Cabinas DJ y Puntos VIP
-                </h1>
-                <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-                  Explora bares, discotecas y locales CYNKO, reserva mesas o camarotes VIP, compra entradas, mezcla en tu{" "}
-                  <strong className="text-amber-300">Cabina DJ (Bandeja A &amp; B)</strong> y acumula puntos.
-                </p>
+          <div className="space-y-5">
+            {/* Hero Premium de la Super App + Buscador Global */}
+            <div className="rounded-[28px] bg-gradient-to-br from-[#170f28] via-[#0c0c15] to-[#17111a] border border-white/[0.09] p-4 sm:p-6 shadow-[0_20px_60px_rgba(0,0,0,0.65)] relative overflow-hidden">
+              {/* Ambient Luxury Glows */}
+              <div className="pointer-events-none absolute -top-24 -right-20 w-64 h-64 rounded-full bg-fuchsia-600/20 blur-3xl" />
+              <div className="pointer-events-none absolute -bottom-24 -left-16 w-56 h-56 rounded-full bg-amber-500/15 blur-3xl" />
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
 
-                {/* 5 Pilares Principales: Locales, Eventos, Entradas, Cabinas DJ y Puntos VIP */}
-                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setExploreCategory("LOCALES");
-                      const el = document.getElementById("section-locales");
-                      el?.scrollIntoView({ behavior: "smooth" });
-                    }}
-                    className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-left flex items-center gap-2.5 cursor-pointer ${
-                      exploreCategory === "LOCALES"
-                        ? "bg-purple-600/30 border-purple-400 text-white shadow-lg shadow-purple-950/40"
-                        : "bg-zinc-950/70 hover:bg-zinc-900 border-white/10 text-zinc-300 hover:text-white"
-                    }`}
-                  >
-                    <div className="w-8 h-8 rounded-xl bg-purple-500/20 border border-purple-400/40 flex items-center justify-center text-purple-300 shrink-0">
-                      <Store className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-[11px] font-black block truncate">Locales</span>
-                      <span className="text-[9px] text-zinc-400 block truncate">Bares &amp; Discos</span>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setExploreCategory("EVENTOS");
-                      const el = document.getElementById("section-eventos");
-                      el?.scrollIntoView({ behavior: "smooth" });
-                    }}
-                    className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-left flex items-center gap-2.5 cursor-pointer ${
-                      exploreCategory === "EVENTOS"
-                        ? "bg-fuchsia-600/30 border-fuchsia-400 text-white shadow-lg shadow-fuchsia-950/40"
-                        : "bg-zinc-950/70 hover:bg-zinc-900 border-white/10 text-zinc-300 hover:text-white"
-                    }`}
-                  >
-                    <div className="w-8 h-8 rounded-xl bg-fuchsia-500/20 border border-fuchsia-400/40 flex items-center justify-center text-fuchsia-300 shrink-0">
-                      <Sparkles className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-[11px] font-black block truncate">Eventos</span>
-                      <span className="text-[9px] text-zinc-400 block truncate">Fiestas en vivo</span>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setExploreCategory("EVENTOS");
-                      const el = document.getElementById("section-eventos");
-                      el?.scrollIntoView({ behavior: "smooth" });
-                    }}
-                    className="p-2.5 sm:p-3 rounded-2xl border transition-all text-left flex items-center gap-2.5 cursor-pointer bg-zinc-950/70 hover:bg-zinc-900 border-white/10 text-zinc-300 hover:text-white"
-                  >
-                    <div className="w-8 h-8 rounded-xl bg-pink-500/20 border border-pink-400/40 flex items-center justify-center text-pink-300 shrink-0">
-                      <Ticket className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-[11px] font-black block truncate">Entradas</span>
-                      <span className="text-[9px] text-zinc-400 block truncate">Pases con QR</span>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("dj")}
-                    className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-left flex items-center gap-2.5 cursor-pointer ${
-                      activeTab === "dj"
-                        ? "bg-amber-500/30 border-amber-400 text-white shadow-lg shadow-amber-950/40"
-                        : "bg-zinc-950/70 hover:bg-zinc-900 border-white/10 text-zinc-300 hover:text-white"
-                    }`}
-                  >
-                    <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0">
-                      <Headphones className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-[11px] font-black block truncate">Cabinas DJ</span>
-                      <span className="text-[9px] text-zinc-400 block truncate">Bandeja A &amp; B</span>
-                    </div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("club")}
-                    className={`p-2.5 sm:p-3 rounded-2xl border transition-all text-left flex items-center gap-2.5 cursor-pointer ${
-                      activeTab === "club"
-                        ? "bg-amber-400/30 border-amber-300 text-white shadow-lg shadow-amber-950/40"
-                        : "bg-zinc-950/70 hover:bg-zinc-900 border-white/10 text-zinc-300 hover:text-white"
-                    }`}
-                  >
-                    <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-amber-500/20 to-yellow-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0">
-                      <Crown className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-[11px] font-black block truncate">Puntos VIP</span>
-                      <span className="text-[9px] text-amber-300/80 block truncate">CYNKO Club</span>
-                    </div>
-                  </button>
+              <div className="space-y-4 relative z-10">
+                {/* Eyebrow + Título */}
+                <div className="space-y-2">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 text-[10px] font-black uppercase tracking-[0.14em] backdrop-blur-md">
+                    <Flame className="w-3 h-3 text-amber-400" />
+                    <span>Tu noche en una sola app</span>
+                  </span>
+                  <h1 className="text-[22px] sm:text-3xl font-black tracking-tight leading-[1.15] text-white">
+                    Locales, Eventos, Entradas,{" "}
+                    <span className="bg-gradient-to-r from-fuchsia-300 via-amber-200 to-amber-400 bg-clip-text text-transparent">
+                      Cabinas DJ y Puntos VIP
+                    </span>
+                  </h1>
+                  <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed max-w-2xl">
+                    Reserva mesas o camarotes VIP, conseguí entradas QR, mezclá en tu{" "}
+                    <span className="text-amber-300 font-semibold">Cabina DJ (A &amp; B)</span> y sumá puntos en tus locales favoritos.
+                  </p>
                 </div>
 
-                {/* Buscador unificado de Locales, Eventos y Categorías */}
-                <div className="relative pt-1">
-                  <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 mt-0.5 pointer-events-none" />
+                {/* Buscador Glass Unificado (arriba para acceso inmediato) */}
+                <div className="relative group">
+                  <Search className="w-4 h-4 text-zinc-400 group-focus-within:text-amber-300 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={exploreSearch}
                     onChange={(e) => setExploreSearch(e.target.value)}
-                    placeholder="Buscar locales, eventos, karaoke, camarotes o dirección..."
-                    className="w-full pl-10 pr-9 py-2.5 rounded-2xl bg-zinc-950/90 border border-white/15 focus:border-amber-400 text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none shadow-inner"
+                    placeholder="Buscar locales, eventos, karaoke, camarotes..."
+                    className="w-full pl-10 pr-9 py-2.5 sm:py-3 rounded-2xl bg-black/55 backdrop-blur-md border border-white/12 focus:border-amber-400/70 focus:ring-2 focus:ring-amber-400/15 text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none transition-all shadow-inner"
                   />
                   {exploreSearch && (
                     <button
                       type="button"
                       onClick={() => setExploreSearch("")}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 mt-0.5 text-zinc-400 hover:text-white cursor-pointer"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
                       aria-label="Limpiar búsqueda"
                     >
                       <X className="w-4 h-4" />
@@ -1175,51 +1085,163 @@ export default function ClientSuperApp() {
                   )}
                 </div>
 
-                <div className="flex flex-wrap gap-2 pt-1">
+                {/* Bento Grid Simétrico de 5 Pilares (2x2 + VIP full-width en móvil, 5 cols en desktop) */}
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   <button
                     type="button"
-                    onClick={() => setExploreCategory("RESERVAS")}
-                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 text-white text-xs font-black flex items-center gap-2 cursor-pointer shadow-lg"
+                    onClick={() => {
+                      setExploreCategory("LOCALES");
+                      const el = document.getElementById("section-locales");
+                      el?.scrollIntoView({ behavior: "smooth" });
+                    }}
+                    className={`group p-3 rounded-2xl border backdrop-blur-md transition-all text-left flex items-center gap-2.5 cursor-pointer active:scale-[0.98] ${
+                      exploreCategory === "LOCALES"
+                        ? "bg-purple-600/25 border-purple-400/70 text-white shadow-[0_0_20px_rgba(168,85,247,0.22)]"
+                        : "bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] hover:border-purple-400/40 text-zinc-200"
+                    }`}
                   >
-                    <Calendar className="w-4 h-4" />
-                    <span>Reservar Mesa / Camarote</span>
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-purple-500/25 to-indigo-500/15 border border-purple-400/30 flex items-center justify-center text-purple-300 shrink-0 group-hover:scale-105 transition-transform">
+                      <Store className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs font-extrabold text-white block truncate">Locales</span>
+                      <span className="text-[10px] text-zinc-400 block truncate">Bares &amp; Discos</span>
+                    </div>
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExploreCategory("EVENTOS");
+                      const el = document.getElementById("section-eventos");
+                      el?.scrollIntoView({ behavior: "smooth" });
+                    }}
+                    className={`group p-3 rounded-2xl border backdrop-blur-md transition-all text-left flex items-center gap-2.5 cursor-pointer active:scale-[0.98] ${
+                      exploreCategory === "EVENTOS"
+                        ? "bg-fuchsia-600/25 border-fuchsia-400/70 text-white shadow-[0_0_20px_rgba(217,70,239,0.25)]"
+                        : "bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] hover:border-fuchsia-400/40 text-zinc-200"
+                    }`}
+                  >
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-fuchsia-500/25 to-pink-500/15 border border-fuchsia-400/30 flex items-center justify-center text-fuchsia-300 shrink-0 group-hover:scale-105 transition-transform">
+                      <Sparkles className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs font-extrabold text-white block truncate">Eventos</span>
+                      <span className="text-[10px] text-zinc-400 block truncate">Fiestas en vivo</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExploreCategory("EVENTOS");
+                      const el = document.getElementById("section-eventos");
+                      el?.scrollIntoView({ behavior: "smooth" });
+                    }}
+                    className="group p-3 rounded-2xl border backdrop-blur-md transition-all text-left flex items-center gap-2.5 cursor-pointer active:scale-[0.98] bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] hover:border-pink-400/40 text-zinc-200"
+                  >
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-pink-500/25 to-rose-500/15 border border-pink-400/30 flex items-center justify-center text-pink-300 shrink-0 group-hover:scale-105 transition-transform">
+                      <Ticket className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs font-extrabold text-white block truncate">Entradas</span>
+                      <span className="text-[10px] text-zinc-400 block truncate">Pases con QR</span>
+                    </div>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => setActiveTab("dj")}
-                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-fuchsia-600 hover:from-amber-400 hover:to-fuchsia-500 text-white text-xs font-black flex items-center gap-2 cursor-pointer shadow-lg"
+                    className={`group p-3 rounded-2xl border backdrop-blur-md transition-all text-left flex items-center gap-2.5 cursor-pointer active:scale-[0.98] ${
+                      activeTab === "dj"
+                        ? "bg-amber-500/25 border-amber-400/70 text-white shadow-[0_0_20px_rgba(245,158,11,0.22)]"
+                        : "bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] hover:border-amber-400/40 text-zinc-200"
+                    }`}
                   >
-                    <Headphones className="w-4 h-4" />
-                    <span>Abrir Cabina DJ (A &amp; B)</span>
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500/25 to-orange-500/15 border border-amber-400/30 flex items-center justify-center text-amber-300 shrink-0 group-hover:scale-105 transition-transform">
+                      <Headphones className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs font-extrabold text-white block truncate">Cabinas DJ</span>
+                      <span className="text-[10px] text-zinc-400 block truncate">Bandeja A &amp; B</span>
+                    </div>
                   </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("club")}
+                    className={`col-span-2 sm:col-span-1 group p-3 rounded-2xl border backdrop-blur-md transition-all text-left flex items-center justify-between sm:justify-start gap-2.5 cursor-pointer active:scale-[0.98] ${
+                      activeTab === "club"
+                        ? "bg-gradient-to-r from-amber-500/25 to-yellow-500/15 border-amber-300/70 text-white shadow-[0_0_20px_rgba(251,191,36,0.22)]"
+                        : "bg-gradient-to-r from-amber-500/[0.08] via-white/[0.03] to-transparent hover:from-amber-500/15 border-amber-400/25 hover:border-amber-400/50 text-zinc-200"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400/25 to-yellow-500/15 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0 group-hover:scale-105 transition-transform">
+                        <Crown className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-extrabold text-white block truncate">Puntos VIP</span>
+                        <span className="text-[10px] text-amber-300/85 block truncate">CYNKO Club &amp; Premios</span>
+                      </div>
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-amber-300/70 sm:hidden shrink-0" />
+                  </button>
+                </div>
+
+                {/* Acciones Rápidas Simétricas (2x2 en móvil, 4 cols en desktop) */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExploreCategory("RESERVAS");
+                      const el = document.getElementById("section-locales");
+                      el?.scrollIntoView({ behavior: "smooth" });
+                    }}
+                    className="px-3 py-2.5 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 text-white text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shadow-lg shadow-fuchsia-950/50 active:scale-[0.98] transition-all"
+                  >
+                    <Calendar className="w-3.5 h-3.5 shrink-0" />
+                    <span className="truncate">Reservar Mesa</span>
+                  </button>
+
                   <Link
                     href="/guest?connect=1"
-                    className="px-4 py-2.5 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-white/15 text-white text-xs font-bold flex items-center gap-2"
+                    className="px-3 py-2.5 rounded-xl bg-cyan-500/12 hover:bg-cyan-500/20 border border-cyan-400/35 text-cyan-200 hover:text-white text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
                   >
-                    <QrCode className="w-4 h-4 text-cyan-400" />
-                    <span>Estoy en un Local (Mesa QR)</span>
+                    <QrCode className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                    <span className="truncate">Mesa QR Local</span>
                   </Link>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("dj")}
+                    className="px-3 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/12 text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all"
+                  >
+                    <Headphones className="w-3.5 h-3.5 text-fuchsia-300 shrink-0" />
+                    <span className="truncate">Cabina DJ</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => setIsPromoteModalOpen(true)}
-                    className="px-4 py-2.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-300 text-xs font-black flex items-center gap-2 cursor-pointer transition-colors"
+                    className="px-3 py-2.5 rounded-xl bg-amber-400/12 hover:bg-amber-400/20 border border-amber-400/35 text-amber-200 hover:text-amber-100 text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all"
                   >
-                    <Megaphone className="w-4 h-4" />
-                    <span>+ Publicar mi Evento</span>
+                    <Megaphone className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                    <span className="truncate">+ Publicar Evento</span>
                   </button>
                 </div>
               </div>
             </div>
 
-            {/* Píldoras de Categorías */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+            {/* Píldoras de Categorías (sin scrollbar visible) */}
+            <div className="flex items-center gap-2 overflow-x-auto py-0.5 [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]">
               {[
                 { id: "ALL", label: "Todos" },
                 { id: "CUMPLES", label: "🎂 Cumpleaños & Casual" },
                 { id: "LOCALES", label: "Locales" },
-                { id: "RESERVAS", label: "Reservar Mesas y Camarotes" },
+                { id: "RESERVAS", label: "Mesas & Camarotes" },
                 { id: "KARAOKE", label: "Karaoke & Bares" },
-                { id: "DISCOTECAS", label: "Discotecas & Fiestas" },
+                { id: "DISCOTECAS", label: "Discotecas" },
                 { id: "EVENTOS", label: "Eventos & Entradas" },
                 { id: "CONCURSOS", label: "Concursos" },
                 { id: "OFERTAS", label: "Ofertas Relámpago" },
@@ -1230,10 +1252,10 @@ export default function ClientSuperApp() {
                     key={cat.id}
                     type="button"
                     onClick={() => setExploreCategory(cat.id as any)}
-                    className={`px-3.5 py-2 rounded-full text-xs font-black whitespace-nowrap shrink-0 border transition-all cursor-pointer ${
+                    className={`px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap shrink-0 border transition-all cursor-pointer active:scale-95 ${
                       active
-                        ? "bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white border-purple-400 shadow-md"
-                        : "bg-zinc-900/80 hover:bg-zinc-800 text-zinc-300 border-zinc-800 hover:text-white"
+                        ? "bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white border-fuchsia-400/70 shadow-[0_0_16px_rgba(192,38,211,0.35)] font-black"
+                        : "bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border-white/[0.08] hover:text-white"
                     }`}
                   >
                     {cat.label}
@@ -2273,13 +2295,15 @@ export default function ClientSuperApp() {
       </main>
 
       {/* BARRA INFERIOR DE NAVEGACIÓN DE LA SUPER APP (4 PESTAÑAS) */}
-      <nav className="fixed bottom-0 inset-x-0 z-40 bg-[#090912]/95 backdrop-blur-xl border-t border-white/10 px-2 py-2">
-        <div className="max-w-lg mx-auto grid grid-cols-4 gap-1">
+      <nav className="fixed bottom-0 inset-x-0 z-40 bg-[#07070e]/92 backdrop-blur-2xl border-t border-white/[0.08] px-3 py-2 shadow-[0_-10px_30px_rgba(0,0,0,0.6)]">
+        <div className="max-w-lg mx-auto grid grid-cols-4 gap-1.5">
           <button
             type="button"
             onClick={() => setActiveTab("explore")}
-            className={`py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-black transition-all cursor-pointer ${
-              activeTab === "explore" ? "text-amber-300 bg-amber-400/10" : "text-zinc-400 hover:text-white"
+            className={`relative py-1.5 rounded-2xl flex flex-col items-center gap-0.5 text-[10px] font-black transition-all cursor-pointer ${
+              activeTab === "explore"
+                ? "text-amber-300 bg-amber-400/12 border border-amber-400/25"
+                : "text-zinc-400 hover:text-white border border-transparent"
             }`}
           >
             <Compass className="w-5 h-5" />
@@ -2288,7 +2312,7 @@ export default function ClientSuperApp() {
 
           <Link
             href="/guest?connect=1"
-            className="py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-black text-zinc-400 hover:text-cyan-300 transition-all"
+            className="py-1.5 rounded-2xl flex flex-col items-center gap-0.5 text-[10px] font-bold text-zinc-400 hover:text-cyan-300 border border-transparent transition-all"
           >
             <QrCode className="w-5 h-5" />
             <span>Mi Mesa</span>
@@ -2297,8 +2321,10 @@ export default function ClientSuperApp() {
           <button
             type="button"
             onClick={() => setActiveTab("dj")}
-            className={`py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-black transition-all cursor-pointer ${
-              activeTab === "dj" ? "text-fuchsia-300 bg-fuchsia-500/15" : "text-zinc-400 hover:text-white"
+            className={`relative py-1.5 rounded-2xl flex flex-col items-center gap-0.5 text-[10px] font-black transition-all cursor-pointer ${
+              activeTab === "dj"
+                ? "text-fuchsia-300 bg-fuchsia-500/15 border border-fuchsia-400/30"
+                : "text-zinc-400 hover:text-white border border-transparent"
             }`}
           >
             <Headphones className="w-5 h-5" />
@@ -2309,8 +2335,10 @@ export default function ClientSuperApp() {
             <button
               type="button"
               onClick={() => setActiveTab("club")}
-              className={`py-1.5 rounded-xl flex flex-col items-center gap-0.5 text-[10px] font-black transition-all cursor-pointer ${
-                activeTab === "club" ? "text-amber-300 bg-amber-400/10" : "text-zinc-400 hover:text-white"
+              className={`relative py-1.5 rounded-2xl flex flex-col items-center gap-0.5 text-[10px] font-black transition-all cursor-pointer ${
+                activeTab === "club"
+                  ? "text-amber-300 bg-amber-400/12 border border-amber-400/25"
+                  : "text-zinc-400 hover:text-white border border-transparent"
               }`}
             >
               <Crown className="w-5 h-5" />
