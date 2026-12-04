@@ -488,6 +488,7 @@ export default function VirtualDjConsole({
   const [masterVolume, setMasterVolume] = useState(100);
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [isCockpitLocked, setIsCockpitLocked] = useState(false);
+  const [isAutoDjDrawerOpen, setIsAutoDjDrawerOpen] = useState(false);
   const [deckControlTabA, setDeckControlTabA] = useState<"MIX" | "PADS">("MIX");
   const [deckControlTabB, setDeckControlTabB] = useState<"MIX" | "PADS">("MIX");
 
@@ -4941,186 +4942,154 @@ export default function VirtualDjConsole({
       }`}
     >
       {/* ========================================================================= */}
-      {/* 0. CABINA MASTER AUDIO STATUS & COCKPIT ESTÁTICO BAR                      */}
+      {/* 0. UNIFIED COMPACT COCKPIT HUD (AUDIO · DOCK · MASTER · AUTO-DJ · WAVE)   */}
       {/* ========================================================================= */}
-      <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-2xl bg-zinc-950 border border-zinc-800 shadow-lg shrink-0">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2">
-            <Headphones className="w-5 h-5 text-purple-400 animate-pulse" />
-            <span className="text-xs font-black uppercase tracking-wider text-white">
-              AUDIO CABINA PRO
-            </span>
-          </div>
+      <div className="p-2 sm:p-2.5 rounded-2xl bg-zinc-950/95 backdrop-blur-xl border border-white/[0.08] shadow-[0_8px_28px_rgba(0,0,0,0.65)] shrink-0 space-y-1.5">
+        {/* Fila 1: Barra App Ultra-Compacta (Audio + Biblioteca + Pedidos + Fijar) */}
+        <div className="flex items-center justify-between gap-1.5">
+          {/* Izquierda: Identidad + Audio Status Pill */}
+          <div className="flex items-center gap-1.5 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-purple-600/35 to-fuchsia-600/20 border border-purple-500/35 flex items-center justify-center shrink-0">
+              <Headphones className="w-3.5 h-3.5 text-purple-300" />
+            </div>
 
-          <button
-            onClick={() => {
-              unlockAudio();
-              showFeedback("success", "🔊 Audio de cabina activo y bandejas al 100%");
-            }}
-            className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-md ${
-              isMasterMuted
-                ? "bg-red-600 hover:bg-red-500 text-white animate-pulse"
-                : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/30"
-            }`}
-            title="Desbloquear y asegurar salida de audio al 100% en todas las bandejas"
-          >
-            {isMasterMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            <span>{isMasterMuted ? "🔇 AUDIO MUTED (CLICK PARA ACTIVAR)" : "🔊 AUDIO CABINA: ACTIVO (CLICK RESTAURAR)"}</span>
-          </button>
-        </div>
-
-        {/* Acceso a Biblioteca Musical Integrada & Modo Cabina Fija en Pantalla */}
-        <div className="flex flex-col items-end gap-1.5 shrink-0">
-          <div className="flex items-center gap-2 flex-wrap justify-end">
-            <button
-              type="button"
-              onClick={() => setIsCockpitLocked((prev) => !prev)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer shadow-sm border ${
-                isCockpitLocked
-                  ? "bg-gradient-to-r from-emerald-500 to-teal-500 text-black border-emerald-300 shadow-emerald-500/30"
-                  : "bg-gradient-to-r from-purple-900/70 to-indigo-900/70 hover:from-purple-800 hover:to-indigo-800 text-purple-100 border-purple-500/50"
-              }`}
-              title="Fija las 2 bandejas y el mixer dentro de tu pantalla sin desplazamiento (Cockpit Estático)"
-            >
-              {isCockpitLocked ? (
-                <Minimize2 className="w-3 h-3 shrink-0" />
-              ) : (
-                <Maximize2 className="w-3 h-3 shrink-0" />
-              )}
-              <span>{isCockpitLocked ? "✕ Soltar Cabina" : "📌 Fijar Cabina"}</span>
-            </button>
-
-            {!personalMode && (
             <button
               type="button"
               onClick={() => {
-                setIsLibraryOpen((prev) => !prev);
-                setLibraryTargetDeckHint(null);
-                if (!isLibraryOpen) setIsOrdersQueueOpen(false);
+                unlockAudio();
+                showFeedback("success", "🔊 Audio de cabina activo y bandejas al 100%");
               }}
-              className={`px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-black flex items-center gap-2 transition-all cursor-pointer shadow-lg active:scale-95 group ${
-                isLibraryOpen
-                  ? "bg-gradient-to-r from-amber-500 via-amber-400 to-yellow-400 text-zinc-950 shadow-amber-500/30 ring-2 ring-amber-300/80 font-black"
-                  : "bg-zinc-900/90 hover:bg-zinc-800/90 text-amber-300 hover:text-amber-200 border border-amber-500/40 hover:border-amber-400/70 shadow-black/60"
+              className={`h-7 px-2 rounded-lg text-[10px] font-black uppercase tracking-wide flex items-center gap-1 transition-all cursor-pointer active:scale-95 border shrink-0 ${
+                isMasterMuted
+                  ? "bg-red-500/20 hover:bg-red-500/30 text-red-200 border-red-500/50 animate-pulse"
+                  : "bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/40"
               }`}
-              title="Abrir/Cerrar Biblioteca Musical sin detener la música en vivo (Atajo de teclado: B)"
+              title="Desbloquear y asegurar salida de audio al 100% en todas las bandejas"
             >
-              <div className={`p-1 rounded-lg ${isLibraryOpen ? "bg-black/20 text-zinc-950" : "bg-amber-500/20 text-amber-400 group-hover:scale-110"} transition-transform`}>
-                <ListMusic className="w-4 h-4 shrink-0" />
-              </div>
-              <span className="tracking-wide">
-                {isLibraryOpen ? "Ocultar Biblioteca" : "Biblioteca Musical"}
-              </span>
-              <kbd className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-black ${
-                isLibraryOpen
-                  ? "bg-black/30 text-zinc-900 border border-black/20"
-                  : "bg-black/60 text-amber-300/90 border border-amber-500/30"
-              }`}>
-                B
-              </kbd>
-              <span className="text-[9px] px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-bold font-mono hidden sm:inline-flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                LIVE
-              </span>
+              {isMasterMuted ? <VolumeX className="w-3.5 h-3.5 shrink-0" /> : <Volume2 className="w-3.5 h-3.5 shrink-0" />}
+              <span>{isMasterMuted ? "MUTE" : "ON"}</span>
             </button>
-            )}
 
-            {!personalMode && isLibraryOpen && (
-              <div className="hidden sm:flex items-center bg-zinc-900 border border-zinc-700 rounded-xl p-0.5 text-[11px] font-bold">
-                <button
-                  type="button"
-                  onClick={() => setLibraryViewMode("drawer")}
-                  className={`px-2 py-1 rounded-lg flex items-center gap-1 transition-all ${
-                    libraryViewMode === "drawer"
-                      ? "bg-purple-600 text-white shadow"
-                      : "text-zinc-400 hover:text-white"
-                  }`}
-                  title="Modo Modal Flotante con Mini-HUD de Cabina"
-                >
-                  <Maximize2 className="w-3 h-3" />
-                  <span>Flotante</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLibraryViewMode("split")}
-                  className={`px-2 py-1 rounded-lg flex items-center gap-1 transition-all ${
-                    libraryViewMode === "split"
-                      ? "bg-cyan-600 text-white shadow"
-                      : "text-zinc-400 hover:text-white"
-                  }`}
-                  title="Modo Panel Dividido (VirtualDJ / Traktor)"
-                >
-                  <Columns className="w-3 h-3" />
-                  <span>Dividido</span>
-                </button>
-              </div>
-            )}
+            <span className="hidden md:inline text-[11px] font-black uppercase tracking-wider text-zinc-300 truncate">
+              Cabina Pro
+            </span>
           </div>
 
-          {/* BOTÓN POR DEBAJO MISMO: COLA DE PEDIDOS & SOLICITUDES ENTRANTES */}
-          {!personalMode && (
-          <button
-            type="button"
-            onClick={() => {
-              setIsOrdersQueueOpen((prev) => !prev);
-              if (!isOrdersQueueOpen) setIsLibraryOpen(false);
-            }}
-            className={`w-full sm:w-auto px-3 py-1.5 rounded-xl text-xs font-black flex items-center justify-between sm:justify-end gap-2 transition-all cursor-pointer shadow-lg active:scale-95 group border ${
-              isOrdersQueueOpen
-                ? "bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-600 text-white border-cyan-400 shadow-purple-900/60 ring-2 ring-cyan-300/70"
-                : pendingRequests.length > 0
-                ? "bg-gradient-to-r from-amber-950/90 via-zinc-900 to-purple-950/90 hover:from-amber-900 hover:to-purple-900 text-amber-200 border-amber-500/70 shadow-amber-950/60 animate-pulse"
-                : "bg-zinc-900/90 hover:bg-zinc-800/90 text-zinc-300 hover:text-white border-zinc-700/70 hover:border-purple-500/50 shadow-black/60"
-            }`}
-            title="Abrir Cola de Pedidos y Solicitudes sin salir del estado fijado (Atajo de teclado: Q)"
-          >
-            <div className="flex items-center gap-2 min-w-0">
-              <div className={`p-1 rounded-lg ${
-                isOrdersQueueOpen
-                  ? "bg-black/30 text-cyan-300"
-                  : pendingRequests.length > 0
-                  ? "bg-amber-500/30 text-amber-300"
-                  : "bg-purple-500/20 text-purple-400"
-              } transition-transform group-hover:scale-110 shrink-0`}>
-                <Layers className="w-3.5 h-3.5 shrink-0" />
-              </div>
+          {/* Derecha: Quick App Dock Pills */}
+          <div className="flex items-center gap-1 shrink-0">
+            {!personalMode && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsLibraryOpen((prev) => !prev);
+                    setLibraryTargetDeckHint(null);
+                    if (!isLibraryOpen) setIsOrdersQueueOpen(false);
+                  }}
+                  className={`h-7 px-2 sm:px-2.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 border ${
+                    isLibraryOpen
+                      ? "bg-gradient-to-r from-amber-500 to-yellow-400 text-zinc-950 border-amber-300 shadow-sm shadow-amber-500/25"
+                      : "bg-white/[0.05] hover:bg-white/[0.1] text-amber-300 border-white/[0.08] hover:border-amber-500/40"
+                  }`}
+                  title="Abrir/Cerrar Biblioteca Musical (Atajo: B)"
+                >
+                  <ListMusic className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden xs:inline sm:inline">
+                    {isLibraryOpen ? "Cerrar" : "Biblioteca"}
+                  </span>
+                  <kbd className={`hidden lg:inline-flex px-1 py-0.2 rounded text-[9px] font-mono font-black ${
+                    isLibraryOpen ? "bg-black/20 text-zinc-900" : "bg-black/50 text-amber-300/80"
+                  }`}>
+                    B
+                  </kbd>
+                </button>
 
-              <span className="tracking-wide whitespace-nowrap">
-                {isOrdersQueueOpen ? "Cerrar Pedidos" : "Pedidos & Cola"}
-              </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOrdersQueueOpen((prev) => !prev);
+                    if (!isOrdersQueueOpen) setIsLibraryOpen(false);
+                  }}
+                  className={`h-7 px-2 sm:px-2.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 border ${
+                    isOrdersQueueOpen
+                      ? "bg-gradient-to-r from-purple-600 to-cyan-600 text-white border-cyan-400 shadow-sm shadow-purple-900/40"
+                      : pendingRequests.length > 0
+                      ? "bg-amber-500/20 text-amber-200 border-amber-500/50 animate-pulse"
+                      : "bg-white/[0.05] hover:bg-white/[0.1] text-zinc-200 border-white/[0.08] hover:border-purple-500/40"
+                  }`}
+                  title="Abrir Cola de Pedidos y Solicitudes (Atajo: Q)"
+                >
+                  <Layers className="w-3.5 h-3.5 shrink-0 text-purple-300" />
+                  <span className="hidden sm:inline">Pedidos</span>
+                  {pendingRequests.length > 0 && (
+                    <span className="px-1 rounded bg-amber-400 text-zinc-950 text-[9px] font-black flex items-center gap-0.5">
+                      <Flame className="w-2.5 h-2.5 fill-current" />
+                      {pendingRequests.length}
+                    </span>
+                  )}
+                  <span className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono font-bold ${
+                    isOrdersQueueOpen ? "bg-black/25 text-white" : "bg-purple-500/25 text-purple-200"
+                  }`}>
+                    {queue.length}
+                  </span>
+                  <kbd className={`hidden lg:inline-flex px-1 py-0.2 rounded text-[9px] font-mono font-black ${
+                    isOrdersQueueOpen ? "bg-black/30 text-cyan-200" : "bg-black/50 text-zinc-400"
+                  }`}>
+                    Q
+                  </kbd>
+                </button>
 
-              {/* Distintivo de solicitudes pendientes (Alerta Visual Inmediata) */}
-              {pendingRequests.length > 0 ? (
-                <span className="px-2 py-0.5 rounded-md bg-amber-500 text-zinc-950 text-[10px] font-black flex items-center gap-1 shadow-sm whitespace-nowrap animate-bounce">
-                  <Flame className="w-3 h-3 fill-current" />
-                  <span>{pendingRequests.length} Solicitud{pendingRequests.length > 1 ? "es" : ""}</span>
-                </span>
-              ) : (
-                <span className="text-[10px] text-zinc-500 font-mono">
-                  (0)
-                </span>
-              )}
+                {isLibraryOpen && (
+                  <div className="hidden lg:flex items-center bg-zinc-900 border border-zinc-800 rounded-lg p-0.5 text-[10px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setLibraryViewMode("drawer")}
+                      className={`px-1.5 py-0.5 rounded flex items-center gap-1 transition-all ${
+                        libraryViewMode === "drawer" ? "bg-purple-600 text-white" : "text-zinc-400 hover:text-white"
+                      }`}
+                      title="Modo Modal Flotante"
+                    >
+                      <Maximize2 className="w-2.5 h-2.5" />
+                      <span>Flotante</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLibraryViewMode("split")}
+                      className={`px-1.5 py-0.5 rounded flex items-center gap-1 transition-all ${
+                        libraryViewMode === "split" ? "bg-cyan-600 text-white" : "text-zinc-400 hover:text-white"
+                      }`}
+                      title="Modo Panel Dividido"
+                    >
+                      <Columns className="w-2.5 h-2.5" />
+                      <span>Dividido</span>
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
 
-              {/* Contador de Cola de Reproducción */}
-              <span className="px-2 py-0.5 rounded-md bg-purple-950/90 text-purple-200 border border-purple-500/40 text-[10px] font-mono font-bold whitespace-nowrap">
-                {queue.length} en cola
-              </span>
-            </div>
-
-            <kbd className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-black shrink-0 ${
-              isOrdersQueueOpen
-                ? "bg-black/40 text-cyan-200 border border-cyan-400/30"
-                : "bg-black/60 text-zinc-400 border border-zinc-700"
-            }`}>
-              Q
-            </kbd>
-          </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setIsCockpitLocked((prev) => !prev)}
+              className={`h-7 px-2 rounded-lg text-[10px] font-bold flex items-center gap-1 transition-all cursor-pointer active:scale-95 border ${
+                isCockpitLocked
+                  ? "bg-emerald-500/20 text-emerald-200 border-emerald-400/50"
+                  : "bg-white/[0.05] hover:bg-white/[0.1] text-zinc-300 border-white/[0.08]"
+              }`}
+              title={isCockpitLocked ? "Soltar Cabina" : "Fijar Cabina en pantalla"}
+              aria-label={isCockpitLocked ? "Soltar Cabina" : "Fijar Cabina"}
+            >
+              {isCockpitLocked ? <Minimize2 className="w-3.5 h-3.5 shrink-0" /> : <Maximize2 className="w-3.5 h-3.5 shrink-0" />}
+              <span className="hidden md:inline">{isCockpitLocked ? "Soltar" : "Fijar"}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-4 text-xs font-mono">
-          <div className="flex items-center gap-2">
-            <span className="text-zinc-500 text-[11px] font-bold">MASTER:</span>
+        {/* Fila 2: Rail Dinámico (Master Vol + Auto-DJ Switch + Siguiente + Desplegable Género) */}
+        <div className="flex items-center gap-1.5 pt-1 border-t border-white/[0.06]">
+          {/* Master Volume Compacto */}
+          <div className="flex items-center gap-1.5 flex-1 min-w-0 bg-white/[0.03] border border-white/[0.06] rounded-lg px-2 h-7">
+            <span className="text-[9px] font-black uppercase text-zinc-500 shrink-0">MST</span>
             <input
               type="range"
               min={0}
@@ -5130,92 +5099,120 @@ export default function VirtualDjConsole({
                 setMasterVolume(Number(e.target.value));
                 if (isMasterMuted) setIsMasterMuted(false);
               }}
-              className="w-24 accent-purple-500 cursor-pointer h-1.5 bg-zinc-800 rounded"
+              className="flex-1 min-w-[44px] accent-purple-500 cursor-pointer h-1 bg-zinc-800 rounded-full"
             />
-            <span className="text-zinc-300 font-bold">{masterVolume}%</span>
+            <span className="text-[10px] font-mono font-bold text-zinc-200 tabular-nums shrink-0">
+              {masterVolume}%
+            </span>
           </div>
 
-          <div className="hidden sm:flex items-center gap-2 text-[10px] text-zinc-400">
-            {/* Control Rápido Volumen Deck A */}
-            <div className="flex items-center gap-1 px-2 py-0.5 rounded bg-purple-950/80 text-purple-300 border border-purple-800">
-              <span className="font-black">DECK A:</span>
-              <button
-                type="button"
-                onClick={() => setChannelVolA((v) => Math.max(0, v - 5))}
-                className="w-4 h-4 rounded bg-purple-900/60 hover:bg-purple-700 active:scale-95 flex items-center justify-center cursor-pointer text-white font-black"
-                title="Bajar volumen Deck A (-5%)"
-              >
-                -
-              </button>
-              <span className="font-mono font-bold min-w-[30px] text-center text-white">{channelVolA}%</span>
-              <button
-                type="button"
-                onClick={() => setChannelVolA((v) => Math.min(100, v + 5))}
-                className="w-4 h-4 rounded bg-purple-900/60 hover:bg-purple-700 active:scale-95 flex items-center justify-center cursor-pointer text-white font-black"
-                title="Subir volumen Deck A (+5%)"
-              >
-                +
-              </button>
+          {/* Controles rápidos Vol A / B solo en escritorio XL */}
+          <div className="hidden xl:flex items-center gap-1 text-[10px] font-mono shrink-0">
+            <div className="flex items-center gap-0.5 px-1.5 h-7 rounded-lg bg-purple-950/60 text-purple-300 border border-purple-800/60">
+              <span className="font-black mr-0.5">A</span>
+              <button type="button" onClick={() => setChannelVolA((v) => Math.max(0, v - 5))} className="w-4 h-4 rounded bg-purple-900/60 hover:bg-purple-700 flex items-center justify-center text-white font-black cursor-pointer">-</button>
+              <span className="min-w-[26px] text-center text-white font-bold">{channelVolA}%</span>
+              <button type="button" onClick={() => setChannelVolA((v) => Math.min(100, v + 5))} className="w-4 h-4 rounded bg-purple-900/60 hover:bg-purple-700 flex items-center justify-center text-white font-black cursor-pointer">+</button>
             </div>
-
-            {/* Control Rápido Volumen Deck B */}
-            <div className="flex items-center gap-1 px-2 py-0.5 rounded bg-cyan-950/80 text-cyan-300 border border-cyan-800">
-              <span className="font-black">DECK B:</span>
-              <button
-                type="button"
-                onClick={() => setChannelVolB((v) => Math.max(0, v - 5))}
-                className="w-4 h-4 rounded bg-cyan-900/60 hover:bg-cyan-700 active:scale-95 flex items-center justify-center cursor-pointer text-white font-black"
-                title="Bajar volumen Deck B (-5%)"
-              >
-                -
-              </button>
-              <span className="font-mono font-bold min-w-[30px] text-center text-white">{channelVolB}%</span>
-              <button
-                type="button"
-                onClick={() => setChannelVolB((v) => Math.min(100, v + 5))}
-                className="w-4 h-4 rounded bg-cyan-900/60 hover:bg-cyan-700 active:scale-95 flex items-center justify-center cursor-pointer text-white font-black"
-                title="Subir volumen Deck B (+5%)"
-              >
-                +
-              </button>
+            <div className="flex items-center gap-0.5 px-1.5 h-7 rounded-lg bg-cyan-950/60 text-cyan-300 border border-cyan-800/60">
+              <span className="font-black mr-0.5">B</span>
+              <button type="button" onClick={() => setChannelVolB((v) => Math.max(0, v - 5))} className="w-4 h-4 rounded bg-cyan-900/60 hover:bg-cyan-700 flex items-center justify-center text-white font-black cursor-pointer">-</button>
+              <span className="min-w-[26px] text-center text-white font-bold">{channelVolB}%</span>
+              <button type="button" onClick={() => setChannelVolB((v) => Math.min(100, v + 5))} className="w-4 h-4 rounded bg-cyan-900/60 hover:bg-cyan-700 flex items-center justify-center text-white font-black cursor-pointer">+</button>
             </div>
           </div>
+
+          {!personalMode && (
+            <>
+              {/* Switch Auto-DJ Ultra-Compacto */}
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !autoLibraryEnabled;
+                  setAutoLibraryEnabled(next);
+                  showFeedback(
+                    "info",
+                    next
+                      ? `📚 Auto-Biblioteca ACTIVADA (${autoLibraryGenre === "RANDOM" ? "Modo Aleatorio" : `Género: ${autoLibraryGenre}`})`
+                      : "📚 Auto-Biblioteca desactivada (solo reproducirá pedidos de cola)"
+                  );
+                }}
+                className={`h-7 px-2 rounded-lg text-[10px] font-black flex items-center gap-1.5 border transition-all cursor-pointer active:scale-95 shrink-0 ${
+                  autoLibraryEnabled
+                    ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+                    : "bg-white/[0.04] text-zinc-400 border-white/[0.08]"
+                }`}
+                title="Activar/Desactivar Auto-Biblioteca continua"
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${autoLibraryEnabled ? "bg-emerald-400 animate-pulse" : "bg-zinc-600"}`} />
+                <Shuffle className="w-3 h-3 shrink-0" />
+                <span>AUTO</span>
+              </button>
+
+              {/* Selector Género inline en Desktop (lg+) */}
+              <div className="hidden lg:flex items-center gap-1.5 h-7 bg-white/[0.04] border border-white/[0.08] rounded-lg px-2 max-w-[190px]">
+                <Music className="w-3 h-3 text-amber-400 shrink-0" />
+                <select
+                  value={autoLibraryGenre}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setAutoLibraryGenre(val);
+                    showFeedback(
+                      "info",
+                      val === "RANDOM"
+                        ? "🎲 Auto-Biblioteca en modo Aleatorio"
+                        : `🎵 Auto-Biblioteca género: ${val}`
+                    );
+                  }}
+                  className="bg-transparent text-[11px] font-semibold text-zinc-100 focus:outline-none cursor-pointer truncate min-w-0"
+                  title="Elegir reproducción aleatoria o género"
+                >
+                  <option value="RANDOM" className="bg-zinc-900 text-white">
+                    Aleatorio ({autoLibrarySongs.length})
+                  </option>
+                  {autoLibraryGenres.map((g) => (
+                    <option key={g.name} value={g.name} className="bg-zinc-900 text-white">
+                      {g.name} ({g.count})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Botón Siguiente Auto-DJ */}
+              <button
+                type="button"
+                onClick={handleStartOrNextAutoDj}
+                disabled={loadingAutoLibrary || (autoLibrarySongs.length === 0 && queue.length === 0 && pendingRequests.length === 0)}
+                className="h-7 px-2.5 rounded-lg bg-gradient-to-r from-amber-500 to-fuchsia-600 hover:from-amber-400 hover:to-fuchsia-500 disabled:opacity-40 text-white text-[10px] font-black flex items-center gap-1 cursor-pointer active:scale-95 transition-all shrink-0 shadow-sm shadow-fuchsia-950/40"
+                title="Reproducir siguiente tema (prioriza pedidos de clientes; si no hay, Biblioteca)"
+              >
+                <SkipForward className="w-3 h-3 shrink-0" />
+                <span>{!isPlayingA && !isPlayingB ? "Auto" : "Sig."}</span>
+              </button>
+
+              {/* Toggle Drawer Dinámico de Opciones Auto-DJ (Móvil/Tablet) */}
+              <button
+                type="button"
+                onClick={() => setIsAutoDjDrawerOpen((prev) => !prev)}
+                className={`lg:hidden h-7 px-1.5 rounded-lg border flex items-center gap-1 text-[10px] font-bold transition-all cursor-pointer active:scale-95 shrink-0 ${
+                  isAutoDjDrawerOpen
+                    ? "bg-purple-500/25 border-purple-400/50 text-purple-200"
+                    : "bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white"
+                }`}
+                title="Ajustar género y estado de Auto-DJ"
+                aria-label="Opciones de Auto-DJ"
+              >
+                <Music className="w-3 h-3 text-amber-400" />
+                <ChevronDown className={`w-3 h-3 transition-transform ${isAutoDjDrawerOpen ? "rotate-180" : ""}`} />
+              </button>
+            </>
+          )}
         </div>
-      </div>
 
-      {/* BARRA DE EJECUCIÓN AUTOMÁTICA DE BIBLIOTECA (ALEATORIO O GÉNERO + PRIORIDAD PEDIDOS) */}
-      {!personalMode && (
-        <div className="px-4 sm:px-5 py-2.5 bg-gradient-to-r from-zinc-950 via-purple-950/25 to-zinc-950 border-b border-zinc-800/80 flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Toggle Auto-Biblioteca */}
-            <button
-              type="button"
-              onClick={() => {
-                const next = !autoLibraryEnabled;
-                setAutoLibraryEnabled(next);
-                showFeedback(
-                  "info",
-                  next
-                    ? `📚 Auto-Biblioteca ACTIVADA (${autoLibraryGenre === "RANDOM" ? "Modo Aleatorio" : `Género: ${autoLibraryGenre}`})`
-                    : "📚 Auto-Biblioteca desactivada (solo reproducirá pedidos de cola)"
-                );
-              }}
-              className={`px-3 py-1.5 rounded-xl text-[11px] font-black flex items-center gap-1.5 border transition-all cursor-pointer ${
-                autoLibraryEnabled
-                  ? "bg-emerald-950/80 text-emerald-300 border-emerald-500/60 shadow-sm shadow-emerald-900/40"
-                  : "bg-zinc-900 text-zinc-400 border-zinc-700 hover:text-white"
-              }`}
-              title="Al terminar los pedidos de clientes en Auto-Play, continuar automáticamente con canciones de la Biblioteca"
-            >
-              <Shuffle className={`w-3.5 h-3.5 ${autoLibraryEnabled ? "text-emerald-400" : "text-zinc-500"}`} />
-              <span>Auto-Biblioteca:</span>
-              <span className={autoLibraryEnabled ? "text-white" : "text-zinc-500"}>
-                {autoLibraryEnabled ? "ON" : "OFF"}
-              </span>
-            </button>
-
-            {/* Selector Aleatorio vs Género Específico */}
-            <div className="flex items-center gap-1.5 bg-zinc-900/90 border border-zinc-700/80 rounded-xl px-2.5 py-1">
+        {/* Drawer Dinámico Expandible (Solo cuando el DJ toca el icono de género en móvil/tablet) */}
+        {!personalMode && isAutoDjDrawerOpen && (
+          <div className="lg:hidden flex items-center gap-1.5 pt-1.5 border-t border-white/[0.06] animate-in fade-in slide-in-from-top-1 duration-150">
+            <div className="flex-1 flex items-center gap-1.5 h-8 bg-white/[0.05] border border-white/[0.1] rounded-lg px-2 min-w-0">
               <Music className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <select
                 value={autoLibraryGenre}
@@ -5225,232 +5222,183 @@ export default function VirtualDjConsole({
                   showFeedback(
                     "info",
                     val === "RANDOM"
-                      ? "🎲 Auto-Biblioteca configurada en modo Aleatorio (toda la biblioteca)"
+                      ? "🎲 Auto-Biblioteca configurada en modo Aleatorio"
                       : `🎵 Auto-Biblioteca filtrada por género: ${val}`
                   );
                 }}
-                className="bg-transparent text-xs font-bold text-white focus:outline-none cursor-pointer pr-1 max-w-[210px]"
-                title="Elegir reproducción aleatoria o un género específico de la biblioteca"
+                className="flex-1 bg-transparent text-[11px] font-semibold text-zinc-100 focus:outline-none cursor-pointer truncate min-w-0"
               >
                 <option value="RANDOM" className="bg-zinc-900 text-white">
-                  🎲 Aleatorio (Toda la Biblioteca · {autoLibrarySongs.length})
+                  Aleatorio · Toda la Biblioteca ({autoLibrarySongs.length})
                 </option>
                 {autoLibraryGenres.map((g) => (
                   <option key={g.name} value={g.name} className="bg-zinc-900 text-white">
-                    🎵 {g.name} ({g.count})
+                    {g.name} ({g.count})
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Botón Iniciar / Siguiente Auto-DJ */}
-            <button
-              type="button"
-              onClick={handleStartOrNextAutoDj}
-              disabled={loadingAutoLibrary || (autoLibrarySongs.length === 0 && queue.length === 0 && pendingRequests.length === 0)}
-              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-fuchsia-600 hover:from-amber-400 hover:to-fuchsia-500 disabled:opacity-40 text-white text-[11px] font-black flex items-center gap-1.5 cursor-pointer shadow-md active:scale-95 transition-all"
-              title="Activa Auto-Play y reproduce el siguiente tema (prioriza pedidos de clientes; si no hay, toma de la Biblioteca)"
-            >
-              <SkipForward className="w-3.5 h-3.5" />
-              <span>
-                {!isPlayingA && !isPlayingB
-                  ? "▶ Iniciar Auto-DJ"
-                  : queue.length > 0
-                  ? "Siguiente (Pedido Cliente)"
-                  : "Siguiente de Biblioteca"}
-              </span>
-            </button>
-          </div>
-
-          {/* Indicador de Prioridad en Vivo */}
-          <div className="flex items-center gap-2 text-[11px]">
             {queue.length > 0 || pendingRequests.length > 0 ? (
-              <span className="px-2.5 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-200 font-bold flex items-center gap-1.5">
-                <Flame className="w-3.5 h-3.5 text-amber-400 animate-pulse shrink-0" />
-                <span>
-                  Prioridad: {queue.length + pendingRequests.length} pedido{queue.length + pendingRequests.length > 1 ? "s" : ""} de clientes primero
-                </span>
-              </span>
-            ) : isAutoPlayMode && autoLibraryEnabled ? (
-              <span className="px-2.5 py-1 rounded-full bg-emerald-950/80 border border-emerald-500/40 text-emerald-300 font-bold flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                <span>
-                  Cola vacía ➔ Biblioteca ({autoLibraryGenre === "RANDOM" ? "Aleatorio" : autoLibraryGenre})
-                </span>
+              <span className="h-8 px-2 rounded-lg bg-amber-500/15 border border-amber-400/35 text-amber-200 text-[10px] font-bold flex items-center gap-1 shrink-0">
+                <Flame className="w-3 h-3 text-amber-400 shrink-0" />
+                <span>{queue.length + pendingRequests.length} fila</span>
               </span>
             ) : !isAutoPlayMode && onToggleAutoPlay ? (
               <button
                 type="button"
                 onClick={() => onToggleAutoPlay()}
-                className="px-2.5 py-1 rounded-full bg-zinc-900 hover:bg-emerald-950/60 border border-zinc-700 hover:border-emerald-500/50 text-zinc-300 hover:text-emerald-300 font-bold flex items-center gap-1.5 cursor-pointer transition-all"
+                className="h-8 px-2 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold flex items-center gap-1 shrink-0 cursor-pointer"
               >
                 <Zap className="w-3 h-3 text-amber-400" />
-                <span>Activar Auto-Play para ejecución continua</span>
+                <span>Auto-Play</span>
               </button>
-            ) : null}
+            ) : (
+              <span className="h-8 px-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-[10px] font-bold flex items-center gap-1 shrink-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span>En vivo</span>
+              </span>
+            )}
           </div>
-        </div>
-      )}
+        )}
 
-      {/* ========================================================================= */}
-      {/* 1. DUAL BEAT-WAVEFORM & PHASE METER (BPM & BEAT MATCHING GRID)            */}
-      {/* ========================================================================= */}
-      <div className="p-2.5 rounded-2xl bg-zinc-950 border border-zinc-800 shadow-2xl relative overflow-hidden shrink-0">
-        {/* Barra superior de métricas de fase */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-1.5 pb-1.5 mb-1.5 border-b border-zinc-900 text-xs font-mono text-center">
-          <div className="flex items-center justify-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-purple-500 animate-pulse" />
-            <span className="font-bold text-purple-300">DECK A:</span>
-            <span className="text-white font-black">{effectiveBpmA} BPM</span>
-            <span className="text-[10px] text-zinc-500">({pitchA >= 0 ? `+${pitchA}` : pitchA}%)</span>
+        {/* Fila 3 Integrada: HUD BPM Sync + Waveforms Lado a Lado (siempre en 2 columnas) */}
+        <div className="pt-1.5 border-t border-white/[0.06] space-y-1">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 font-mono leading-none">
+            <div className="flex items-center gap-1 min-w-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-purple-500 shrink-0" />
+              <span className="text-[10px] font-black text-purple-300">A</span>
+              <span className="text-[11px] text-white font-black tabular-nums">{effectiveBpmA}</span>
+              <span className="text-[9px] text-zinc-500">BPM</span>
+              <span className="text-[9px] text-zinc-500 hidden sm:inline">({pitchA >= 0 ? `+${pitchA}` : pitchA}%)</span>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
+                {[1, 2, 3, 4].map((beat) => (
+                  <span
+                    key={beat}
+                    className={`w-2 h-2 rounded-full transition-all ${
+                      beatPhase === beat
+                        ? "bg-amber-400 scale-125 shadow-[0_0_6px_rgba(251,191,36,0.9)]"
+                        : "bg-zinc-800"
+                    }`}
+                  />
+                ))}
+              </div>
+              <span
+                className={`px-1.5 py-0.5 rounded-full text-[8px] font-black uppercase tracking-wider border ${
+                  isBeatMatched
+                    ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+                    : "bg-white/[0.04] text-zinc-400 border-white/[0.08]"
+                }`}
+              >
+                {isBeatMatched ? "SYNC" : "FREE"}
+              </span>
+            </div>
+
+            <div className="flex items-center justify-end gap-1 min-w-0">
+              <span className="text-[9px] text-zinc-500 hidden sm:inline">({pitchB >= 0 ? `+${pitchB}` : pitchB}%)</span>
+              <span className="text-[9px] text-zinc-500">BPM</span>
+              <span className="text-[11px] text-white font-black tabular-nums">{effectiveBpmB}</span>
+              <span className="text-[10px] font-black text-cyan-300">B</span>
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shrink-0" />
+            </div>
           </div>
 
-          {/* Central Beat Alignment Indicator */}
-          <div className="flex items-center justify-center gap-2 sm:gap-3 flex-wrap">
-            <div className="flex items-center gap-1">
-              {[1, 2, 3, 4].map((beat) => (
-                <span
-                  key={beat}
-                  className={`w-3 h-3 rounded-full flex items-center justify-center text-[9px] font-black transition-all ${
-                    beatPhase === beat
-                      ? "bg-amber-400 text-black scale-125 shadow-[0_0_10px_rgba(251,191,36,0.8)]"
-                      : "bg-zinc-800 text-zinc-500"
-                  }`}
+          {/* Waveforms lado a lado incluso en móvil (ahorra altura y alinea con A | B) */}
+          <div className="grid grid-cols-2 gap-1.5">
+            {/* Waveform Deck A */}
+            <div
+              onClick={(e) => {
+                if (!trackA) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                const targetSec = Math.round(ratio * trackADuration);
+                setPlaybackSecondsA(targetSec);
+                if (deckModeA === "native" && audioRefA.current) {
+                  audioRefA.current.currentTime = targetSec;
+                } else if (iframeRefA.current) {
+                  sendPlayerCommand(iframeRefA.current, "seekTo", [targetSec, true]);
+                }
+                onPlaybackControl?.("SEEK", "A", { ...getDeckSyncDetails("A"), currentTime: targetSec });
+              }}
+              className="h-6 bg-black/60 rounded-lg border border-purple-500/25 relative overflow-hidden flex items-center px-1.5 cursor-pointer hover:border-purple-500/60 transition-all select-none"
+              title="Toca para saltar a esta posición en Deck A"
+            >
+              <div
+                className="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_6px_white] z-20 transition-all duration-300 pointer-events-none"
+                style={{ left: `${Math.min(100, (playbackSecondsA / trackADuration) * 100)}%` }}
+              />
+              <div className="w-full flex items-center justify-between gap-0.5 opacity-80 pointer-events-none">
+                {Array.from({ length: 32 }).map((_, i) => {
+                  const height = 20 + Math.sin(i * 0.5) * 24 + Math.cos(i * 0.9) * 12;
+                  const isKick = i % 4 === 0;
+                  return (
+                    <div
+                      key={i}
+                      className={`w-0.5 sm:w-1 rounded-full ${isKick ? "bg-purple-400" : "bg-purple-600/45"}`}
+                      style={{ height: `${height}%` }}
+                    />
+                  );
+                })}
+              </div>
+              {Object.entries(hotCuesA).map(([cue, sec]) => (
+                <div
+                  key={cue}
+                  className="absolute top-0.5 text-[7px] font-black px-0.5 rounded bg-amber-400/95 text-black z-30 pointer-events-none leading-tight"
+                  style={{ left: `${(sec / trackADuration) * 100}%` }}
                 >
-                  {beat}
-                </span>
+                  C{cue}
+                </div>
               ))}
             </div>
 
+            {/* Waveform Deck B */}
             <div
-              className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border transition-all ${
-                isBeatMatched
-                  ? "bg-emerald-950 text-emerald-300 border-emerald-600 shadow-[0_0_12px_rgba(16,185,129,0.3)]"
-                  : "bg-zinc-900 text-zinc-400 border-zinc-800"
-              }`}
+              onClick={(e) => {
+                if (!trackB) return;
+                const rect = e.currentTarget.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                const targetSec = Math.round(ratio * trackBDuration);
+                setPlaybackSecondsB(targetSec);
+                if (deckModeB === "native" && audioRefB.current) {
+                  audioRefB.current.currentTime = targetSec;
+                } else if (iframeRefB.current) {
+                  sendPlayerCommand(iframeRefB.current, "seekTo", [targetSec, true]);
+                }
+                onPlaybackControl?.("SEEK", "B", { ...getDeckSyncDetails("B"), currentTime: targetSec });
+              }}
+              className="h-6 bg-black/60 rounded-lg border border-cyan-500/25 relative overflow-hidden flex items-center px-1.5 cursor-pointer hover:border-cyan-500/60 transition-all select-none"
+              title="Toca para saltar a esta posición en Deck B"
             >
-              {isBeatMatched ? "⚡ BEAT MATCHED" : "OUT OF SYNC"}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-center gap-2">
-            <span className="font-bold text-cyan-300">DECK B:</span>
-            <span className="text-white font-black">{effectiveBpmB} BPM</span>
-            <span className="text-[10px] text-zinc-500">({pitchB >= 0 ? `+${pitchB}` : pitchB}%)</span>
-            <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse" />
-          </div>
-        </div>
-
-        {/* Formas de Onda Duales Estilo VirtualDJ */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 relative">
-          {/* Waveform Deck A */}
-          <div
-            onClick={(e) => {
-              if (!trackA) return;
-              const rect = e.currentTarget.getBoundingClientRect();
-              const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-              const targetSec = Math.round(ratio * trackADuration);
-              setPlaybackSecondsA(targetSec);
-              if (deckModeA === "native" && audioRefA.current) {
-                audioRefA.current.currentTime = targetSec;
-              } else if (iframeRefA.current) {
-                sendPlayerCommand(iframeRefA.current, "seekTo", [targetSec, true]);
-              }
-              onPlaybackControl?.("SEEK", "A", { ...getDeckSyncDetails("A"), currentTime: targetSec });
-            }}
-            className="h-9 bg-gradient-to-r from-purple-950/40 via-purple-900/30 to-zinc-950 rounded-xl border border-purple-900/50 relative overflow-hidden flex items-center px-2 cursor-pointer hover:border-purple-500/70 transition-all select-none"
-            title="Click para saltar a esta posición en la pista (Seek)"
-          >
-            {/* Playhead vertical */}
-            <div
-              className="absolute top-0 bottom-0 w-1 bg-white shadow-[0_0_8px_white] z-20 transition-all duration-300 pointer-events-none"
-              style={{
-                left: `${Math.min(100, (playbackSecondsA / trackADuration) * 100)}%`,
-              }}
-            />
-            {/* Grilla de beats animados */}
-            <div className="w-full flex items-center justify-between gap-1 opacity-80 pointer-events-none">
-              {Array.from({ length: 48 }).map((_, i) => {
-                const height = 15 + Math.sin(i * 0.4) * 20 + Math.cos(i * 0.8) * 10;
-                const isKick = i % 4 === 0;
-                return (
-                  <div
-                    key={i}
-                    className={`w-1 rounded-full transition-all duration-200 ${
-                      isKick
-                        ? "bg-purple-400 shadow-[0_0_6px_rgba(168,85,247,0.8)]"
-                        : "bg-purple-600/60"
-                    }`}
-                    style={{ height: `${height}%` }}
-                  />
-                );
-              })}
-            </div>
-            {/* Hot Cues marcadores */}
-            {Object.entries(hotCuesA).map(([cue, sec]) => (
               <div
-                key={cue}
-                className="absolute top-1 text-[9px] font-black px-1 rounded bg-amber-400 text-black z-30 pointer-events-none"
-                style={{ left: `${(sec / trackADuration) * 100}%` }}
-              >
-                C{cue}
+                className="absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_6px_white] z-20 transition-all duration-300 pointer-events-none"
+                style={{ left: `${Math.min(100, (playbackSecondsB / trackBDuration) * 100)}%` }}
+              />
+              <div className="w-full flex items-center justify-between gap-0.5 opacity-80 pointer-events-none">
+                {Array.from({ length: 32 }).map((_, i) => {
+                  const height = 20 + Math.cos(i * 0.5) * 24 + Math.sin(i * 0.8) * 12;
+                  const isKick = i % 4 === 0;
+                  return (
+                    <div
+                      key={i}
+                      className={`w-0.5 sm:w-1 rounded-full ${isKick ? "bg-cyan-300" : "bg-cyan-600/45"}`}
+                      style={{ height: `${height}%` }}
+                    />
+                  );
+                })}
               </div>
-            ))}
-          </div>
-
-          {/* Waveform Deck B */}
-          <div
-            onClick={(e) => {
-              if (!trackB) return;
-              const rect = e.currentTarget.getBoundingClientRect();
-              const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-              const targetSec = Math.round(ratio * trackBDuration);
-              setPlaybackSecondsB(targetSec);
-              if (deckModeB === "native" && audioRefB.current) {
-                audioRefB.current.currentTime = targetSec;
-              } else if (iframeRefB.current) {
-                sendPlayerCommand(iframeRefB.current, "seekTo", [targetSec, true]);
-              }
-              onPlaybackControl?.("SEEK", "B", { ...getDeckSyncDetails("B"), currentTime: targetSec });
-            }}
-            className="h-9 bg-gradient-to-r from-cyan-950/40 via-cyan-900/30 to-zinc-950 rounded-xl border border-cyan-900/50 relative overflow-hidden flex items-center px-2 cursor-pointer hover:border-cyan-500/70 transition-all select-none"
-            title="Click para saltar a esta posición en la pista (Seek)"
-          >
-            {/* Playhead vertical */}
-            <div
-              className="absolute top-0 bottom-0 w-1 bg-white shadow-[0_0_8px_white] z-20 transition-all duration-300 pointer-events-none"
-              style={{
-                left: `${Math.min(100, (playbackSecondsB / trackBDuration) * 100)}%`,
-              }}
-            />
-            {/* Grilla de beats animados */}
-            <div className="w-full flex items-center justify-between gap-1 opacity-80 pointer-events-none">
-              {Array.from({ length: 48 }).map((_, i) => {
-                const height = 15 + Math.cos(i * 0.4) * 20 + Math.sin(i * 0.7) * 12;
-                const isKick = i % 4 === 0;
-                return (
-                  <div
-                    key={i}
-                    className={`w-1 rounded-full transition-all duration-200 ${
-                      isKick
-                        ? "bg-cyan-300 shadow-[0_0_6px_rgba(6,182,212,0.8)]"
-                        : "bg-cyan-600/60"
-                    }`}
-                    style={{ height: `${height}%` }}
-                  />
-                );
-              })}
+              {Object.entries(hotCuesB).map(([cue, sec]) => (
+                <div
+                  key={cue}
+                  className="absolute top-0.5 text-[7px] font-black px-0.5 rounded bg-amber-400/95 text-black z-30 pointer-events-none leading-tight"
+                  style={{ left: `${(sec / trackBDuration) * 100}%` }}
+                >
+                  C{cue}
+                </div>
+              ))}
             </div>
-            {/* Hot Cues marcadores */}
-            {Object.entries(hotCuesB).map(([cue, sec]) => (
-              <div
-                key={cue}
-                className="absolute top-1 text-[9px] font-black px-1 rounded bg-amber-400 text-black z-30 pointer-events-none"
-                style={{ left: `${(sec / trackBDuration) * 100}%` }}
-              >
-                C{cue}
-              </div>
-            ))}
           </div>
         </div>
       </div>
@@ -5467,37 +5415,38 @@ export default function VirtualDjConsole({
         {/* DECK A (Canal 1 - Violeta / Púrpura)       */}
         {/* ========================================== */}
         <div id="deck-a" className="p-3 sm:p-3.5 rounded-2xl bg-gradient-to-br from-zinc-950 via-zinc-900 to-purple-950/30 border-2 border-purple-500/40 shadow-2xl flex flex-col justify-between space-y-2.5 relative w-full max-w-full overflow-hidden scroll-mt-24 transition-all duration-300">
-          {/* Header de Deck A */}
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2 min-w-0 flex-wrap">
-              <span className="px-2.5 py-1 rounded-md bg-purple-600 text-white text-[10px] font-black tracking-widest uppercase shadow-md shadow-purple-600/30">
-                DECK A &bull; CANAL 1
+          {/* Header de Deck A (App Toolbar) */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="px-2 py-1 rounded-lg bg-purple-600 text-white text-[10px] font-black tracking-wider uppercase shadow-sm shadow-purple-600/30 shrink-0">
+                DECK A
               </span>
-              <span className={`w-2 h-2 rounded-full ${trackA ? (isPlayingA ? (currentOnAirDeck === "A" ? "bg-emerald-400 animate-ping" : "bg-purple-400") : "bg-purple-500/50") : "bg-zinc-600"}`} />
-              <span className={`text-[10px] font-bold uppercase tracking-wider ${trackA ? (isPlayingA ? (currentOnAirDeck === "A" ? "text-emerald-400 font-black" : "text-purple-300 font-bold") : "text-purple-400") : "text-zinc-500"}`}>
-                {trackA ? (isPlayingA ? (currentOnAirDeck === "A" ? "Al Aire" : "En Mezcla") : "Preparado") : "Bandeja Vacía"}
+              <span className={`w-2 h-2 rounded-full shrink-0 ${trackA ? (isPlayingA ? (currentOnAirDeck === "A" ? "bg-emerald-400 animate-ping" : "bg-purple-400") : "bg-purple-500/60") : "bg-zinc-600"}`} />
+              <span className={`text-[10px] font-bold uppercase tracking-wider truncate ${trackA ? (isPlayingA ? (currentOnAirDeck === "A" ? "text-emerald-400 font-black" : "text-purple-300") : "text-purple-400") : "text-zinc-500"}`}>
+                {trackA ? (isPlayingA ? (currentOnAirDeck === "A" ? "Al Aire" : "Mezcla") : "Listo") : "Vacía"}
               </span>
               {trackA?.table && (
-                <span className="px-2 py-0.5 rounded bg-zinc-950 text-purple-300 border border-purple-500/30 text-xs font-bold">
+                <span className="hidden sm:inline-block px-2 py-0.5 rounded-md bg-white/[0.04] text-purple-200 border border-purple-500/25 text-[10px] font-semibold truncate max-w-[120px]">
                   {trackA.table.label}
                 </span>
               )}
             </div>
 
-            {/* Acciones Deck A: Guardar en Biblioteca, Limpiar y Cargar Pista */}
-            <div className="flex items-center gap-1.5 flex-wrap justify-end">
+            {/* Acciones Deck A: Segmented App Controls */}
+            <div className="flex items-center gap-1 bg-black/40 p-1 rounded-xl border border-white/[0.07] shrink-0">
               {!personalMode && trackA && (
                 <button
                   type="button"
                   onClick={() => handleSaveDeckToLibrary("A")}
                   disabled={savingDeckA || savedDeckA}
-                  className={`px-2.5 py-1 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer select-none ${
+                  className={`h-7 px-2 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer active:scale-95 select-none ${
                     savedDeckA
-                      ? "bg-emerald-950/70 border-emerald-500/60 text-emerald-300 shadow-sm"
+                      ? "bg-emerald-500/20 text-emerald-300"
                       : isPlayingA
-                      ? "bg-purple-900/80 hover:bg-purple-800 border-purple-500/60 text-purple-100 shadow-md shadow-purple-600/30 animate-pulse"
-                      : "bg-zinc-900 hover:bg-purple-950/60 border-zinc-800 hover:border-purple-500/40 text-purple-300"
+                      ? "bg-purple-600/30 hover:bg-purple-600/45 text-purple-200"
+                      : "hover:bg-white/[0.08] text-purple-300"
                   }`}
+                  aria-label={savedDeckA ? "En biblioteca" : "Guardar en Biblioteca"}
                   title={
                     savedDeckA
                       ? "Pista guardada en la biblioteca"
@@ -5507,21 +5456,15 @@ export default function VirtualDjConsole({
                   }
                 >
                   {savedDeckA ? (
-                    <>
-                      <BookmarkCheck className="w-3.5 h-3.5 text-emerald-400" />
-                      <span className="hidden sm:inline">En Biblioteca</span>
-                    </>
+                    <BookmarkCheck className="w-3.5 h-3.5 text-emerald-400" />
                   ) : savingDeckA ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
-                      <span>Guardando...</span>
-                    </>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
                   ) : (
-                    <>
-                      <BookmarkPlus className="w-3.5 h-3.5 text-purple-400" />
-                      <span>{isPlayingA ? "⭐ Guardar en Biblioteca" : "Guardar en Biblioteca"}</span>
-                    </>
+                    <BookmarkPlus className="w-3.5 h-3.5 text-purple-300" />
                   )}
+                  <span className="hidden xl:inline">
+                    {savedDeckA ? "Guardada" : savingDeckA ? "..." : "Guardar"}
+                  </span>
                 </button>
               )}
 
@@ -5529,19 +5472,20 @@ export default function VirtualDjConsole({
                 <button
                   type="button"
                   onClick={handleSafeClearDeckA}
-                  className={`px-2.5 py-1 rounded-lg border text-xs font-bold flex items-center gap-1 transition-all cursor-pointer select-none ${
+                  className={`h-7 px-2 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer active:scale-95 select-none ${
                     resetDeckAState
-                      ? "bg-amber-500 border-amber-400 text-black font-black animate-pulse shadow-md scale-105"
-                      : "bg-zinc-900 hover:bg-zinc-800 border-zinc-700 hover:border-zinc-500 text-zinc-300 hover:text-white"
+                      ? "bg-amber-500 text-black font-black animate-pulse"
+                      : "hover:bg-white/[0.08] text-zinc-400 hover:text-rose-300"
                   }`}
+                  aria-label={resetDeckAState ? "Confirmar borrado" : "Borrar Pista"}
                   title={
                     resetDeckAState
                       ? "2° toque: Toca para confirmar y borrar la pista cargada en Bandeja A"
                       : "1° toque: Toca para borrar la pista cargada en Bandeja A"
                   }
                 >
-                  <Trash2 className="w-3.5 h-3.5 text-zinc-400" />
-                  <span>{resetDeckAState ? "¿CONFIRMAR BORRADO?" : "Borrar Pista"}</span>
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {resetDeckAState && <span>Confirmar</span>}
                 </button>
               )}
 
@@ -5550,9 +5494,9 @@ export default function VirtualDjConsole({
                 <button
                   type="button"
                   onClick={() => setIsSelectorOpenA(!isSelectorOpenA)}
-                  className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-purple-950/60 border border-zinc-800 hover:border-purple-500/40 text-purple-300 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-7 px-2.5 rounded-lg bg-purple-600/25 hover:bg-purple-600/40 border border-purple-500/35 text-purple-200 text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer active:scale-95"
                 >
-                  <span>Cargar Pista</span>
+                  <span>Cargar</span>
                   <ChevronDown className="w-3.5 h-3.5" />
                 </button>
 
@@ -6815,37 +6759,38 @@ export default function VirtualDjConsole({
         {/* DECK B (Canal 2 - Cian Eléctrico)          */}
         {/* ========================================== */}
         <div id="deck-b" className="p-3 sm:p-3.5 rounded-2xl bg-gradient-to-bl from-zinc-950 via-zinc-900 to-cyan-950/30 border-2 border-cyan-500/40 shadow-2xl flex flex-col justify-between space-y-2.5 relative w-full max-w-full overflow-hidden scroll-mt-24 transition-all duration-300">
-          {/* Header de Deck B con Selector de Pista */}
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2 min-w-0 flex-wrap">
-              <span className="px-2.5 py-1 rounded-md bg-cyan-600 text-white text-[10px] font-black tracking-widest uppercase shadow-md shadow-cyan-600/30">
-                DECK B &bull; CANAL 2
+          {/* Header de Deck B (App Toolbar) */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="px-2 py-1 rounded-lg bg-cyan-600 text-white text-[10px] font-black tracking-wider uppercase shadow-sm shadow-cyan-600/30 shrink-0">
+                DECK B
               </span>
-              <span className={`w-2 h-2 rounded-full ${trackB ? (isPlayingB ? (currentOnAirDeck === "B" ? "bg-emerald-400 animate-ping" : "bg-cyan-400") : "bg-cyan-500/50") : "bg-zinc-600"}`} />
-              <span className={`text-[10px] font-bold uppercase tracking-wider ${trackB ? (isPlayingB ? (currentOnAirDeck === "B" ? "text-emerald-400 font-black" : "text-cyan-300 font-bold") : "text-cyan-400") : "text-zinc-500"}`}>
-                {trackB ? (isPlayingB ? (currentOnAirDeck === "B" ? "Al Aire" : "En Mezcla") : "Preparado") : "Bandeja Vacía"}
+              <span className={`w-2 h-2 rounded-full shrink-0 ${trackB ? (isPlayingB ? (currentOnAirDeck === "B" ? "bg-emerald-400 animate-ping" : "bg-cyan-400") : "bg-cyan-500/60") : "bg-zinc-600"}`} />
+              <span className={`text-[10px] font-bold uppercase tracking-wider truncate ${trackB ? (isPlayingB ? (currentOnAirDeck === "B" ? "text-emerald-400 font-black" : "text-cyan-300") : "text-cyan-400") : "text-zinc-500"}`}>
+                {trackB ? (isPlayingB ? (currentOnAirDeck === "B" ? "Al Aire" : "Mezcla") : "Listo") : "Vacía"}
               </span>
               {trackB?.tipAmountCents && trackB.tipAmountCents > 0 ? (
-                <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/50 text-[10px] font-black">
-                  ⭐ VIP
+                <span className="px-1.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[9px] font-black shrink-0">
+                  VIP
                 </span>
               ) : null}
             </div>
 
-            {/* Acciones Deck B: Guardar en Biblioteca, Limpiar y Cargar Pista */}
-            <div className="flex items-center gap-1.5 flex-wrap justify-end">
+            {/* Acciones Deck B: Segmented App Controls */}
+            <div className="flex items-center gap-1 bg-black/40 p-1 rounded-xl border border-white/[0.07] shrink-0">
               {!personalMode && trackB && (
                 <button
                   type="button"
                   onClick={() => handleSaveDeckToLibrary("B")}
                   disabled={savingDeckB || savedDeckB}
-                  className={`px-2.5 py-1 rounded-lg border text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer select-none ${
+                  className={`h-7 px-2 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer active:scale-95 select-none ${
                     savedDeckB
-                      ? "bg-emerald-950/70 border-emerald-500/60 text-emerald-300 shadow-sm"
+                      ? "bg-emerald-500/20 text-emerald-300"
                       : isPlayingB
-                      ? "bg-cyan-900/80 hover:bg-cyan-800 border-cyan-500/60 text-cyan-100 shadow-md shadow-cyan-600/30 animate-pulse"
-                      : "bg-zinc-900 hover:bg-cyan-950/60 border-zinc-800 hover:border-cyan-500/40 text-cyan-300"
+                      ? "bg-cyan-600/30 hover:bg-cyan-600/45 text-cyan-200"
+                      : "hover:bg-white/[0.08] text-cyan-300"
                   }`}
+                  aria-label={savedDeckB ? "En biblioteca" : "Guardar en Biblioteca"}
                   title={
                     savedDeckB
                       ? "Pista guardada en la biblioteca"
@@ -6855,21 +6800,15 @@ export default function VirtualDjConsole({
                   }
                 >
                   {savedDeckB ? (
-                    <>
-                      <BookmarkCheck className="w-3.5 h-3.5 text-emerald-400" />
-                      <span className="hidden sm:inline">En Biblioteca</span>
-                    </>
+                    <BookmarkCheck className="w-3.5 h-3.5 text-emerald-400" />
                   ) : savingDeckB ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
-                      <span>Guardando...</span>
-                    </>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
                   ) : (
-                    <>
-                      <BookmarkPlus className="w-3.5 h-3.5 text-cyan-400" />
-                      <span>{isPlayingB ? "⭐ Guardar en Biblioteca" : "Guardar en Biblioteca"}</span>
-                    </>
+                    <BookmarkPlus className="w-3.5 h-3.5 text-cyan-300" />
                   )}
+                  <span className="hidden xl:inline">
+                    {savedDeckB ? "Guardada" : savingDeckB ? "..." : "Guardar"}
+                  </span>
                 </button>
               )}
 
@@ -6877,19 +6816,20 @@ export default function VirtualDjConsole({
                 <button
                   type="button"
                   onClick={handleSafeClearDeckB}
-                  className={`px-2.5 py-1 rounded-lg border text-xs font-bold flex items-center gap-1 transition-all cursor-pointer select-none ${
+                  className={`h-7 px-2 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer active:scale-95 select-none ${
                     resetDeckBState
-                      ? "bg-amber-500 border-amber-400 text-black font-black animate-pulse shadow-md scale-105"
-                      : "bg-zinc-900 hover:bg-zinc-800 border-zinc-700 hover:border-zinc-500 text-zinc-300 hover:text-white"
+                      ? "bg-amber-500 text-black font-black animate-pulse"
+                      : "hover:bg-white/[0.08] text-zinc-400 hover:text-rose-300"
                   }`}
+                  aria-label={resetDeckBState ? "Confirmar borrado" : "Borrar Pista"}
                   title={
                     resetDeckBState
                       ? "2° toque: Toca para confirmar y borrar la pista cargada en Bandeja B"
                       : "1° toque: Toca para borrar la pista cargada en Bandeja B"
                   }
                 >
-                  <Trash2 className="w-3.5 h-3.5 text-zinc-400" />
-                  <span>{resetDeckBState ? "¿CONFIRMAR BORRADO?" : "Borrar Pista"}</span>
+                  <Trash2 className="w-3.5 h-3.5" />
+                  {resetDeckBState && <span>Confirmar</span>}
                 </button>
               )}
 
@@ -6898,9 +6838,9 @@ export default function VirtualDjConsole({
                 <button
                   type="button"
                   onClick={() => setIsSelectorOpenB(!isSelectorOpenB)}
-                  className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-cyan-950/60 border border-zinc-800 hover:border-cyan-500/40 text-cyan-300 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-7 px-2.5 rounded-lg bg-cyan-600/25 hover:bg-cyan-600/40 border border-cyan-500/35 text-cyan-200 text-[11px] font-bold flex items-center gap-1 transition-all cursor-pointer active:scale-95"
                 >
-                  <span>Cargar Pista</span>
+                  <span>Cargar</span>
                   <ChevronDown className="w-3.5 h-3.5" />
                 </button>
 
