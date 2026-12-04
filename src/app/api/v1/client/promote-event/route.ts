@@ -99,6 +99,17 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const clientSession = await getCurrentClientSession().catch(() => null);
+    if (!clientSession?.sub) {
+      return NextResponse.json(
+        {
+          error:
+            "Debes registrarte o iniciar sesión en CYNKO antes de publicar tu evento para gestionar tus ventas, entradas QR y finanzas.",
+        },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json();
     const parsed = submitSchema.safeParse(body);
     if (!parsed.success) {
@@ -116,7 +127,6 @@ export async function POST(req: NextRequest) {
     }
 
     const featuredUntil = new Date(Date.now() + plan.days * 24 * 60 * 60 * 1000);
-    const clientSession = await getCurrentClientSession().catch(() => null);
 
     const cleanTiers = (d.ticketTiers || [])
       .map((t) => ({
@@ -144,7 +154,7 @@ export async function POST(req: NextRequest) {
 
     const created = await prisma.eventPromotionSubmission.create({
       data: {
-        claimedByClientId: clientSession?.sub || null,
+        claimedByClientId: clientSession.sub,
         organizerName: d.organizerName.trim(),
         organizerPhone: d.organizerPhone.trim(),
         organizerEmail: d.organizerEmail?.trim() || null,

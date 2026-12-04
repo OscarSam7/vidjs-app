@@ -43,30 +43,16 @@ export async function verifyOrganizerAccess(submissionId: string) {
     return { error: null, status: 200 as const, submission };
   }
 
-  if (!clientSession) {
-    return { error: "Debes iniciar sesión con tu cuenta CYNKO para gestionar tu evento", status: 401 as const, submission: null };
+  if (!clientSession?.sub) {
+    return {
+      error: "Debes iniciar sesión con tu cuenta CYNKO para gestionar tu evento",
+      status: 401 as const,
+      submission: null,
+    };
   }
 
-  const isClaimedOwner = submission.claimedByClientId === clientSession.id;
-  const emailMatch =
-    Boolean(clientSession.email && submission.organizerEmail) &&
-    clientSession.email.trim().toLowerCase() === (submission.organizerEmail || "").trim().toLowerCase();
-  const cPhone = normalizePhone(clientSession.phone);
-  const sPhone = normalizePhone(submission.organizerPhone);
-  const phoneMatch = cPhone.length >= 7 && sPhone.length >= 7 && cPhone === sPhone;
-
-  if (!isClaimedOwner && !emailMatch && !phoneMatch) {
+  if (submission.claimedByClientId !== clientSession.sub) {
     return { error: "No tienes permisos sobre este evento", status: 403 as const, submission: null };
-  }
-
-  // Auto-vincular si coincidió por email/teléfono y aún no tenía claimedByClientId
-  if (!submission.claimedByClientId) {
-    await prisma.eventPromotionSubmission
-      .update({
-        where: { id: submission.id },
-        data: { claimedByClientId: clientSession.id },
-      })
-      .catch(() => null);
   }
 
   return { error: null, status: 200 as const, submission };
