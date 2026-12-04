@@ -490,8 +490,8 @@ export default function GastronomyDashboardPage() {
           className="p-4 rounded-2xl bg-[#0D1930] hover:bg-[#142546] border border-purple-500/30 flex flex-col gap-2 transition-all"
         >
           <FileSpreadsheet className="w-5 h-5 text-purple-400" />
-          <span className="text-xs font-bold text-white">Ventas por Facturar</span>
-          <span className="text-[10px] text-slate-400">Bandeja central ERP</span>
+          <span className="text-xs font-bold text-white">Ventas Realizadas</span>
+          <span className="text-[10px] text-slate-400">Facturación interna o electrónica</span>
         </Link>
         <Link
           href="/dashboard/gastronomy/orders"

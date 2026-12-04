@@ -250,7 +250,7 @@ export const PLAN_ROUTE_RULES: PlanModuleRule[] = [
   { prefix: "/dashboard/gastronomy/waiters", requiredPlan: "PRO", title: "App de Mozos" },
   { prefix: "/dashboard/gastronomy/payments", requiredPlan: "PRO", title: "Pagos Digitales QR/PIX" },
   { prefix: "/dashboard/gastronomy/inventory", requiredPlan: "PRO", title: "Control de Inventario" },
-  { prefix: "/dashboard/gastronomy/invoicing", requiredPlan: "PRO", title: "Ventas Pendientes de Facturación" },
+  { prefix: "/dashboard/gastronomy/invoicing", requiredPlan: "PRO", title: "Ventas Realizadas & Facturación" },
   { prefix: "/dashboard/gastronomy/reports", requiredPlan: "PRO", title: "Reportes Gastronómicos" },
   { prefix: "/dashboard/gastronomy", requiredPlan: "STARTER", title: "Gestión Gastronómica" },
   { prefix: "/dashboard/reservations", requiredPlan: "PRO", title: "Reservas & Camarotes VIP" },

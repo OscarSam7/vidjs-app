@@ -465,7 +465,7 @@ export const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   },
   {
     id: PERMISSIONS.GASTRO_INVOICING_READ,
-    label: "Ver Ventas Pendientes de Facturación",
+    label: "Ver Ventas Realizadas y Facturación",
     description: "Consultar la bandeja central de ventas cobradas e historial de facturación",
     category: "gastronomy",
   },

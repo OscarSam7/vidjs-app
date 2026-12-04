@@ -251,11 +251,11 @@ export function Sidebar({
           requiredPlan: "PRO",
         },
         {
-          name: "Ventas por Facturar",
+          name: "Ventas Realizadas",
           icon: FileSpreadsheet,
           href: "/dashboard/gastronomy/invoicing",
           active: pathname.startsWith("/dashboard/gastronomy/invoicing"),
-          badge: "ERP",
+          badge: "PRO",
           badgeVariant: "primary",
           requiredPlan: "PRO",
         },

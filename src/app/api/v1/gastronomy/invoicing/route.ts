@@ -23,33 +23,144 @@ const invoicingActionSchema = z.object({
   voidReason: z.string().optional(),
 });
 
+const billingConfigSchema = z.object({
+  mode: z.enum(["INTERNAL", "ELECTRONIC"]).default("INTERNAL"),
+  businessName: z.string().max(140).optional().default(""),
+  ruc: z.string().max(40).optional().default(""),
+  timbrado: z.string().max(40).optional().default(""),
+  timbradoValidFrom: z.string().max(30).optional().default(""),
+  establishmentCode: z.string().max(5).optional().default("001"),
+  pointOfSaleCode: z.string().max(5).optional().default("001"),
+  environment: z.enum(["TEST", "PRODUCTION"]).optional().default("PRODUCTION"),
+  webhookUrl: z.string().max(400).optional().default(""),
+  defaultTaxRate: z.number().int().min(0).max(25).optional().default(10),
+});
+
+export interface GastroBillingConfig {
+  mode: "INTERNAL" | "ELECTRONIC";
+  businessName: string;
+  ruc: string;
+  timbrado: string;
+  timbradoValidFrom: string;
+  establishmentCode: string;
+  pointOfSaleCode: string;
+  environment: "TEST" | "PRODUCTION";
+  webhookUrl: string;
+  defaultTaxRate: number;
+}
+
+const DEFAULT_BILLING_CONFIG: GastroBillingConfig = {
+  mode: "INTERNAL",
+  businessName: "",
+  ruc: "",
+  timbrado: "",
+  timbradoValidFrom: "",
+  establishmentCode: "001",
+  pointOfSaleCode: "001",
+  environment: "PRODUCTION",
+  webhookUrl: "",
+  defaultTaxRate: 10,
+};
+
 export async function GET(req: NextRequest) {
   try {
     const { tenantId } = await requireTenantContext();
     const { searchParams } = new URL(req.url);
     const status = searchParams.get("status");
 
-    const sales = await prisma.gastroPendingInvoiceSale.findMany({
-      where: {
-        tenantId,
-        ...(status && status !== "ALL" ? { invoicingStatus: status } : {}),
-      },
-      include: {
-        order: {
-          select: {
-            id: true,
-            orderNumber: true,
-            deliveryMode: true,
-            receivedAt: true,
-            paymentConfirmedAt: true,
+    const [tenant, sales] = await Promise.all([
+      prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { id: true, name: true, settings: true },
+      }),
+      prisma.gastroPendingInvoiceSale.findMany({
+        where: {
+          tenantId,
+          ...(status && status !== "ALL" ? { invoicingStatus: status } : {}),
+        },
+        include: {
+          order: {
+            select: {
+              id: true,
+              orderNumber: true,
+              deliveryMode: true,
+              receivedAt: true,
+              paymentConfirmedAt: true,
+              table: { select: { label: true } },
+            },
           },
         },
-      },
-      orderBy: { saleDate: "desc" },
-      take: 200,
+        orderBy: { saleDate: "desc" },
+        take: 300,
+      }),
+    ]);
+
+    let billingConfig: GastroBillingConfig = {
+      ...DEFAULT_BILLING_CONFIG,
+      businessName: tenant?.name || "",
+    };
+    if (tenant?.settings) {
+      try {
+        const parsed = JSON.parse(tenant.settings);
+        if (parsed?.gastroBillingConfig) {
+          billingConfig = { ...billingConfig, ...parsed.gastroBillingConfig };
+        }
+      } catch {}
+    }
+
+    return NextResponse.json({
+      success: true,
+      tenantName: tenant?.name || "Establecimiento",
+      billingConfig,
+      sales,
+    });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const { session, tenantId } = await requireTenantContext();
+    if (
+      !hasAnyPermission(session.role, [
+        PERMISSIONS.GASTRO_INVOICING_MANAGE,
+        PERMISSIONS.TENANT_BILLING,
+      ])
+    ) {
+      throw new ForbiddenError("No tienes permisos para configurar el régimen de facturación");
+    }
+
+    const body = await req.json();
+    const config = billingConfigSchema.parse(body);
+
+    const tenant = await prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { id: true, settings: true },
     });
 
-    return NextResponse.json({ success: true, sales });
+    let existingSettings: Record<string, any> = {};
+    if (tenant?.settings) {
+      try {
+        existingSettings = JSON.parse(tenant.settings) || {};
+      } catch {}
+    }
+
+    existingSettings.gastroBillingConfig = config;
+
+    await prisma.tenant.update({
+      where: { id: tenantId },
+      data: { settings: JSON.stringify(existingSettings) },
+    });
+
+    return NextResponse.json({
+      success: true,
+      message:
+        config.mode === "ELECTRONIC"
+          ? "Régimen de Facturación Electrónica (SIFEN) guardado correctamente."
+          : "Régimen de Facturación Interna (Comprobante Comercial) activado.",
+      billingConfig: config,
+    });
   } catch (error) {
     return handleApiError(error);
   }
@@ -110,8 +221,29 @@ export async function POST(req: NextRequest) {
       ? `GRP-${Date.now().toString(36).toUpperCase()}`
       : null;
 
-    // 1. FACTURAR VENTAS (Envío al Sistema Principal y emisión fiscal controlada)
+    // 1. EMITIR COMPROBANTE (Facturación Interna o Facturación Electrónica SIFEN según configuración del local)
     if (data.action === "INVOICE_SALES" || data.action === "RETRY_SYNC") {
+      const tenant = await prisma.tenant.findUnique({
+        where: { id: tenantId },
+        select: { name: true, settings: true },
+      });
+      let billingConfig: GastroBillingConfig = {
+        ...DEFAULT_BILLING_CONFIG,
+        businessName: tenant?.name || "",
+      };
+      if (tenant?.settings) {
+        try {
+          const parsed = JSON.parse(tenant.settings);
+          if (parsed?.gastroBillingConfig) {
+            billingConfig = { ...billingConfig, ...parsed.gastroBillingConfig };
+          }
+        } catch {}
+      }
+
+      const isElectronic = billingConfig.mode === "ELECTRONIC";
+      const est = (billingConfig.establishmentCode || "001").padStart(3, "0");
+      const pto = (billingConfig.pointOfSaleCode || "001").padStart(3, "0");
+
       const updatedSales = await prisma.$transaction(async (tx) => {
         const results = [];
         const baseDocSeq =
@@ -119,11 +251,14 @@ export async function POST(req: NextRequest) {
             where: { tenantId, invoicingStatus: "INVOICED" },
           })) + 1;
 
-        const sharedFiscalDoc = data.groupedMode
-          ? `001-001-${String(45000 + baseDocSeq).padStart(7, "0")}`
-          : null;
+        const formatDocNum = (seq: number) =>
+          isElectronic
+            ? `${est}-${pto}-${String(seq).padStart(7, "0")}`
+            : `INT-${est}-${String(seq).padStart(6, "0")}`;
+
+        const sharedFiscalDoc = data.groupedMode ? formatDocNum(baseDocSeq) : null;
         const sharedExternalId = data.groupedMode
-          ? `ERP-INV-GRP-${Date.now().toString(36).toUpperCase()}`
+          ? `${isElectronic ? "SIFEN-GRP" : "INT-GRP"}-${Date.now().toString(36).toUpperCase()}`
           : null;
 
         for (let i = 0; i < targetSales.length; i++) {
@@ -131,10 +266,13 @@ export async function POST(req: NextRequest) {
           const prevHistory = sale.syncHistoryJson ? JSON.parse(sale.syncHistoryJson) : [];
           const attemptNum = sale.syncAttempts + 1;
 
-          const fiscalDoc =
-            sharedFiscalDoc || `001-001-${String(45000 + baseDocSeq + i).padStart(7, "0")}`;
+          const fiscalDoc = sharedFiscalDoc || formatDocNum(baseDocSeq + i);
           const externalId =
-            sharedExternalId || `ERP-INV-${sale.saleNumber}-${Date.now().toString(36).slice(-4).toUpperCase()}`;
+            sharedExternalId ||
+            `${isElectronic ? "SIFEN" : "INT"}-${sale.saleNumber}-${Date.now()
+              .toString(36)
+              .slice(-4)
+              .toUpperCase()}`;
 
           // Construir payload estándar del conector administrativo / fiscal (Fase 17)
           const integrationPayload = {
