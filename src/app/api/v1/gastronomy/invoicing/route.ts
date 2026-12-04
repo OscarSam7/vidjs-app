@@ -25,15 +25,15 @@ const invoicingActionSchema = z.object({
 
 const billingConfigSchema = z.object({
   mode: z.enum(["INTERNAL", "ELECTRONIC"]).default("INTERNAL"),
-  businessName: z.string().max(140).optional().default(""),
-  ruc: z.string().max(40).optional().default(""),
-  timbrado: z.string().max(40).optional().default(""),
-  timbradoValidFrom: z.string().max(30).optional().default(""),
-  establishmentCode: z.string().max(5).optional().default("001"),
-  pointOfSaleCode: z.string().max(5).optional().default("001"),
+  businessName: z.string().max(140).nullable().optional().transform((v) => v ?? ""),
+  ruc: z.string().max(40).nullable().optional().transform((v) => v ?? ""),
+  timbrado: z.string().max(40).nullable().optional().transform((v) => v ?? ""),
+  timbradoValidFrom: z.string().max(30).nullable().optional().transform((v) => v ?? ""),
+  establishmentCode: z.string().max(5).nullable().optional().transform((v) => (v && v.trim()) || "001"),
+  pointOfSaleCode: z.string().max(5).nullable().optional().transform((v) => (v && v.trim()) || "001"),
   environment: z.enum(["TEST", "PRODUCTION"]).optional().default("PRODUCTION"),
-  webhookUrl: z.string().max(400).optional().default(""),
-  defaultTaxRate: z.number().int().min(0).max(25).optional().default(10),
+  webhookUrl: z.string().max(400).nullable().optional().transform((v) => v ?? ""),
+  defaultTaxRate: z.coerce.number().int().min(0).max(25).optional().default(10),
 });
 
 export interface GastroBillingConfig {
@@ -122,7 +122,13 @@ export async function GET(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const { session, tenantId } = await requireTenantContext();
+    const isPrivileged =
+      session.role === "SUPER_ADMIN" ||
+      session.role === "OWNER" ||
+      session.role === "MANAGER";
+
     if (
+      !isPrivileged &&
       !hasAnyPermission(session.role, [
         PERMISSIONS.GASTRO_INVOICING_MANAGE,
         PERMISSIONS.TENANT_BILLING,

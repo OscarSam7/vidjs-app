@@ -88,6 +88,7 @@ export default function GastronomyCompletedSalesPage() {
   const [configDraft, setConfigDraft] = useState<BillingConfig>(DEFAULT_CONFIG);
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
+  const [configError, setConfigError] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -115,7 +116,6 @@ export default function GastronomyCompletedSalesPage() {
         if (json.tenantName) setTenantName(json.tenantName);
         if (json.billingConfig) {
           setBillingConfig(json.billingConfig);
-          setConfigDraft(json.billingConfig);
         }
       }
     } finally {
@@ -216,6 +216,7 @@ export default function GastronomyCompletedSalesPage() {
   const handleSaveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingConfig(true);
+    setConfigError(null);
     setFeedback(null);
     try {
       const res = await fetch("/api/v1/gastronomy/invoicing", {
@@ -226,14 +227,16 @@ export default function GastronomyCompletedSalesPage() {
       const json = await res.json();
       if (res.ok && json.success) {
         setBillingConfig(json.billingConfig);
+        setConfigDraft(json.billingConfig);
         setShowConfigModal(false);
         setFeedback({ type: "ok", msg: json.message });
       } else {
-        setFeedback({
-          type: "err",
-          msg: json.error?.message || "No se pudo guardar la configuración fiscal.",
-        });
+        setConfigError(
+          json.error?.message || json.error || "No se pudo guardar la configuración fiscal."
+        );
       }
+    } catch {
+      setConfigError("Error de conexión al guardar la configuración.");
     } finally {
       setSavingConfig(false);
     }
@@ -407,6 +410,7 @@ export default function GastronomyCompletedSalesPage() {
           <button
             type="button"
             onClick={() => {
+              setConfigError(null);
               setConfigDraft(billingConfig);
               setShowConfigModal(true);
             }}
@@ -854,6 +858,12 @@ export default function GastronomyCompletedSalesPage() {
             </div>
 
             {/* Selector Dual */}
+            {configError && (
+              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs font-bold text-rose-200 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{configError}</span>
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
