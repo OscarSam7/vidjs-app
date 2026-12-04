@@ -14,6 +14,7 @@ import {
   Unlock,
   ShieldCheck,
   MapPin,
+  Zap,
 } from "lucide-react";
 import { useRealtime } from "@/hooks/use-realtime";
 import {
@@ -32,7 +33,25 @@ export default function GastronomyCashierPage() {
   const [selectedOrder, setSelectedOrder] = useState<any>(null);
 
   // Campos de cobro en caja
-  const [payMethod, setPayMethod] = useState<"CASH" | "DEBIT_CARD" | "CREDIT_CARD" | "BANK_TRANSFER">("CASH");
+  const [payMethod, setPayMethod] = useState<
+    "CASH" | "DEBIT_CARD" | "CREDIT_CARD" | "BANK_TRANSFER" | "PIX"
+  >("CASH");
+  const [cashCurrency, setCashCurrency] = useState<"PYG" | "USD" | "BRL">("PYG");
+  const [usdRate, setUsdRate] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      const saved = Number(localStorage.getItem("cynko_cashier_rate_usd"));
+      if (saved > 0) return saved;
+    }
+    return 7800;
+  });
+  const [brlRate, setBrlRate] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      const saved = Number(localStorage.getItem("cynko_cashier_rate_brl"));
+      if (saved > 0) return saved;
+    }
+    return 1400;
+  });
+  const [foreignReceived, setForeignReceived] = useState<string>("");
   const [amountInput, setAmountInput] = useState<number>(0);
   const [receivedCashInput, setReceivedCashInput] = useState<number>(0);
   const [cardBrand, setCardBrand] = useState("VISA");
@@ -110,6 +129,18 @@ export default function GastronomyCashierPage() {
     },
   });
 
+  const activeForeignRate = cashCurrency === "USD" ? usdRate : brlRate;
+  const foreignEquivalentDue =
+    cashCurrency === "PYG" || activeForeignRate <= 0
+      ? 0
+      : amountInput / activeForeignRate;
+  const pixBrlDue = brlRate > 0 ? amountInput / brlRate : 0;
+  const parsedForeignReceived = Number(foreignReceived) || 0;
+  const effectiveReceivedGs =
+    payMethod === "CASH" && cashCurrency !== "PYG"
+      ? Math.round(parsedForeignReceived * activeForeignRate)
+      : Number(receivedCashInput);
+
   const handleConfirmPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedOrder) return;
@@ -117,9 +148,23 @@ export default function GastronomyCashierPage() {
     const action =
       payMethod === "CASH"
         ? "CONFIRM_CASH_PAYMENT"
-        : payMethod === "BANK_TRANSFER"
+        : payMethod === "BANK_TRANSFER" || payMethod === "PIX"
         ? "CONFIRM_TRANSFER_PAYMENT"
         : "CONFIRM_CARD_PAYMENT";
+
+    let finalRef = providerRef.trim();
+    if (payMethod === "CASH" && cashCurrency !== "PYG") {
+      const curLabel = cashCurrency === "USD" ? "USD" : "BRL";
+      const fxNote = `${curLabel} ${parsedForeignReceived.toFixed(2)} @ Cotiz. Gs. ${activeForeignRate.toLocaleString(
+        "es-PY"
+      )} = Gs. ${effectiveReceivedGs.toLocaleString("es-PY")}`;
+      finalRef = finalRef ? `${fxNote} | ${finalRef}` : fxNote;
+    } else if (payMethod === "PIX") {
+      const pixNote = `PIX R$ ${pixBrlDue.toFixed(2)} @ Cotiz. Gs. ${brlRate.toLocaleString(
+        "es-PY"
+      )} = Gs. ${Number(amountInput).toLocaleString("es-PY")}`;
+      finalRef = finalRef ? `${pixNote} | Ref: ${finalRef}` : pixNote;
+    }
 
     const res = await fetch("/api/v1/gastronomy/payments", {
       method: "POST",
@@ -129,10 +174,11 @@ export default function GastronomyCashierPage() {
         orderId: selectedOrder.id,
         paymentMethod: payMethod,
         amountCents: Number(amountInput),
-        receivedAmountCents: Number(receivedCashInput),
+        receivedAmountCents:
+          payMethod === "CASH" ? effectiveReceivedGs : Number(amountInput),
         cardBrand: payMethod.includes("CARD") ? cardBrand : undefined,
         cardLast4: payMethod.includes("CARD") ? cardLast4 : undefined,
-        providerReference: providerRef || undefined,
+        providerReference: finalRef || undefined,
         customerName,
         customerTaxId,
       }),
@@ -510,6 +556,7 @@ export default function GastronomyCashierPage() {
                     { id: "DEBIT_CARD", label: "Tarjeta Débito", icon: CreditCard },
                     { id: "CREDIT_CARD", label: "Tarjeta Crédito", icon: CreditCard },
                     { id: "BANK_TRANSFER", label: "Transferencia", icon: QrCode },
+                    { id: "PIX", label: "PIX (Brasil)", icon: Zap },
                   ].map((m) => {
                     const Icon = m.icon;
                     return (
@@ -517,10 +564,14 @@ export default function GastronomyCashierPage() {
                         type="button"
                         key={m.id}
                         onClick={() => setPayMethod(m.id as any)}
-                        className={`p-2.5 rounded-xl border font-bold flex items-center gap-2 ${
+                        className={`p-2.5 rounded-xl border font-bold flex items-center gap-2 cursor-pointer transition ${
+                          m.id === "PIX" ? "col-span-2 justify-center" : ""
+                        } ${
                           payMethod === m.id
-                            ? "bg-emerald-600 text-white border-emerald-400"
-                            : "bg-[#080F1F] text-slate-300 border-[#263858]"
+                            ? m.id === "PIX"
+                              ? "bg-cyan-600 text-white border-cyan-400"
+                              : "bg-emerald-600 text-white border-emerald-400"
+                            : "bg-[#080F1F] text-slate-300 border-[#263858] hover:border-slate-500"
                         }`}
                       >
                         <Icon className="w-4 h-4" />
@@ -532,7 +583,7 @@ export default function GastronomyCashierPage() {
 
                 <div>
                   <label className="text-slate-300 font-semibold block mb-1">
-                    Importe a Cobrar (Permite Pago Total o Pago Parcial)
+                    Importe a Cobrar en Gs. (Permite Pago Total o Parcial)
                   </label>
                   <input
                     type="number"
@@ -544,22 +595,168 @@ export default function GastronomyCashierPage() {
                 </div>
 
                 {payMethod === "CASH" && (
-                  <div className="p-3 rounded-2xl bg-[#080F1F] border border-[#263858] space-y-2">
-                    <label className="text-slate-300 font-semibold block">
-                      Importe Recibido en Efectivo (Gs.)
-                    </label>
-                    <input
-                      type="number"
-                      value={receivedCashInput}
-                      onChange={(e) => setReceivedCashInput(Number(e.target.value))}
-                      className="w-full p-2 rounded-xl bg-[#0D1930] border border-[#263858] text-white font-mono"
-                    />
-                    <div className="flex justify-between text-xs pt-1">
-                      <span className="text-slate-400">Vuelto a entregar:</span>
-                      <span className="font-mono font-black text-emerald-300">
-                        {formatGuaranies(Math.max(0, receivedCashInput - amountInput))}
+                  <div className="p-3 rounded-2xl bg-[#080F1F] border border-[#263858] space-y-2.5">
+                    {/* Selector de Moneda: Guaraníes / Dólares / Reales */}
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(
+                        [
+                          { id: "PYG", label: "🇵🇾 Gs." },
+                          { id: "USD", label: "🇺🇸 Dólares" },
+                          { id: "BRL", label: "🇧🇷 Reales" },
+                        ] as const
+                      ).map((cur) => (
+                        <button
+                          key={cur.id}
+                          type="button"
+                          onClick={() => {
+                            setCashCurrency(cur.id);
+                            if (cur.id === "USD" && usdRate > 0) {
+                              setForeignReceived((amountInput / usdRate).toFixed(2));
+                            } else if (cur.id === "BRL" && brlRate > 0) {
+                              setForeignReceived((amountInput / brlRate).toFixed(2));
+                            }
+                          }}
+                          className={`py-1.5 px-2 rounded-xl text-[11px] font-black border cursor-pointer transition ${
+                            cashCurrency === cur.id
+                              ? "bg-emerald-600 text-white border-emerald-400"
+                              : "bg-[#0D1930] text-slate-300 border-[#263858]"
+                          }`}
+                        >
+                          {cur.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {cashCurrency === "PYG" ? (
+                      <>
+                        <label className="text-slate-300 font-semibold block">
+                          Importe Recibido en Efectivo (Gs.)
+                        </label>
+                        <input
+                          type="number"
+                          value={receivedCashInput}
+                          onChange={(e) => setReceivedCashInput(Number(e.target.value))}
+                          className="w-full p-2 rounded-xl bg-[#0D1930] border border-[#263858] text-white font-mono"
+                        />
+                        <div className="flex justify-between text-xs pt-1">
+                          <span className="text-slate-400">Vuelto a entregar:</span>
+                          <span className="font-mono font-black text-emerald-300">
+                            {formatGuaranies(Math.max(0, receivedCashInput - amountInput))}
+                          </span>
+                        </div>
+                      </>
+                    ) : (
+                      <div className="space-y-2">
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="text-[11px] text-slate-400 font-semibold block mb-1">
+                              Cotización (1 {cashCurrency} = Gs.)
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              value={cashCurrency === "USD" ? usdRate : brlRate}
+                              onChange={(e) => {
+                                const val = Math.max(1, Number(e.target.value) || 0);
+                                if (cashCurrency === "USD") {
+                                  setUsdRate(val);
+                                  try { localStorage.setItem("cynko_cashier_rate_usd", String(val)); } catch {}
+                                } else {
+                                  setBrlRate(val);
+                                  try { localStorage.setItem("cynko_cashier_rate_brl", String(val)); } catch {}
+                                }
+                              }}
+                              className="w-full p-2 rounded-xl bg-[#0D1930] border border-amber-500/40 text-amber-300 font-mono font-bold"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[11px] text-slate-400 font-semibold block mb-1">
+                              Recibido en {cashCurrency === "USD" ? "USD ($)" : "Reales (R$)"}
+                            </label>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min={0}
+                              value={foreignReceived}
+                              onChange={(e) => setForeignReceived(e.target.value)}
+                              placeholder={foreignEquivalentDue.toFixed(2)}
+                              className="w-full p-2 rounded-xl bg-[#0D1930] border border-emerald-500/40 text-white font-mono font-bold"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="p-2.5 rounded-xl bg-[#0D1930] border border-white/10 space-y-1 text-[11px]">
+                          <div className="flex justify-between">
+                            <span className="text-slate-400">
+                              A cobrar en {cashCurrency === "USD" ? "USD" : "R$"}:
+                            </span>
+                            <span className="font-mono font-bold text-cyan-300">
+                              {cashCurrency === "USD" ? "USD " : "R$ "}
+                              {foreignEquivalentDue.toFixed(2)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between">
+                            <span className="text-slate-400">Reflejo recibido en Gs.:</span>
+                            <span className="font-mono font-black text-white">
+                              {formatGuaranies(effectiveReceivedGs)}
+                            </span>
+                          </div>
+                          <div className="flex justify-between pt-1 border-t border-white/10">
+                            <span className="text-slate-400">Vuelto a entregar (Gs.):</span>
+                            <span className="font-mono font-black text-emerald-300">
+                              {formatGuaranies(Math.max(0, effectiveReceivedGs - amountInput))}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {payMethod === "PIX" && (
+                  <div className="p-3 rounded-2xl bg-[#080F1F] border border-cyan-500/40 space-y-2.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="font-bold text-cyan-300 flex items-center gap-1.5">
+                        <Zap className="w-3.5 h-3.5" /> Cobro Instantáneo PIX (Reales → Gs.)
                       </span>
                     </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[11px] text-slate-400 font-semibold block mb-1">
+                          Cotización PIX (1 R$ = Gs.)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={brlRate}
+                          onChange={(e) => {
+                            const val = Math.max(1, Number(e.target.value) || 0);
+                            setBrlRate(val);
+                            try { localStorage.setItem("cynko_cashier_rate_brl", String(val)); } catch {}
+                          }}
+                          className="w-full p-2 rounded-xl bg-[#0D1930] border border-cyan-500/40 text-cyan-200 font-mono font-bold"
+                        />
+                      </div>
+                      <div className="p-2 rounded-xl bg-[#0D1930] border border-white/10 flex flex-col justify-center">
+                        <span className="text-[10px] text-slate-400">Equivalente en Reales</span>
+                        <span className="font-mono font-black text-sm text-cyan-300">
+                          R$ {pixBrlDue.toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex justify-between text-[11px] px-1">
+                      <span className="text-slate-400">Reflejo registrado en Caja (Gs.):</span>
+                      <span className="font-mono font-black text-emerald-300">
+                        {formatGuaranies(amountInput)}
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      placeholder="ID / Comprobante PIX (opcional)"
+                      value={providerRef}
+                      onChange={(e) => setProviderRef(e.target.value)}
+                      className="w-full p-2 rounded-xl bg-[#0D1930] border border-[#263858] text-white"
+                    />
                   </div>
                 )}
 

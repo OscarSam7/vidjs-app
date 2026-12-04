@@ -392,7 +392,9 @@ export async function POST(req: NextRequest) {
             ? "CREDIT_CARD"
             : "DEBIT_CARD"
           : data.action === "CONFIRM_TRANSFER_PAYMENT"
-          ? "BANK_TRANSFER"
+          ? data.paymentMethod === "PIX"
+            ? "PIX"
+            : "BANK_TRANSFER"
           : targetPayment?.paymentMethod || "QR_PAYMENT";
 
       const receivedAmount =
