@@ -192,41 +192,98 @@ const VuMeterBar = memo(function VuMeterBar({
   );
 });
 
+// Helpers compartidos para controlar de forma segura iframes de YouTube y elementos HTMLMediaElement
+function sendYoutubeCommand(
+  iframe: HTMLIFrameElement | null,
+  func: string,
+  args: any[] = []
+) {
+  if (!iframe?.contentWindow) return;
+  try {
+    iframe.contentWindow.postMessage(
+      JSON.stringify({
+        event: "command",
+        func,
+        args,
+      }),
+      "*"
+    );
+  } catch {
+    // Ignorar fallos de postMessage
+  }
+}
+
+function silenceYoutubeIframe(iframe: HTMLIFrameElement | null) {
+  if (!iframe?.contentWindow) return;
+  sendYoutubeCommand(iframe, "mute");
+  sendYoutubeCommand(iframe, "setVolume", [0]);
+  sendYoutubeCommand(iframe, "pauseVideo");
+  sendYoutubeCommand(iframe, "stopVideo");
+}
+
+function resetNativeMediaElement(
+  el: HTMLVideoElement | null,
+  blobUrlToRevoke?: string | null
+) {
+  if (el) {
+    try {
+      el.pause();
+      el.currentTime = 0;
+      el.removeAttribute("src");
+      el.load();
+    } catch {
+      // Ignorar errores al limpiar media nativo
+    }
+  }
+  if (blobUrlToRevoke && blobUrlToRevoke.startsWith("blob:")) {
+    try {
+      URL.revokeObjectURL(blobUrlToRevoke);
+    } catch {
+      // Ignorar si ya fue revocado
+    }
+  }
+}
+
 // Iframe estático y persistente para YouTube (Arquitectura Opción 1: Aislamiento Total sin desmontaje de DOM):
 // Una vez que una bandeja carga un video por primera vez, el elemento <iframe> NUNCA se retira del DOM.
-// Al expulsar / borrar la pista, el iframe se silencia, pausa, rebobina y se oculta (opacity-0, -z-10) detrás del HUD vacío.
+// Al expulsar / borrar la pista, el iframe se silencia, pausa, detiene y se oculta (opacity-0, -z-10) detrás del HUD vacío.
 // Esto elimina por completo el defecto de Chromium donde la destrucción del nodo iframe reiniciaba el audio-pipeline de la otra bandeja.
 const StableIframe = memo(
-  function StableIframe({ deckId, videoId, isEjected, iframeRef, autoPlay }: StableIframeProps) {
+  function StableIframe({ deckId, videoId, isEjected, iframeRef }: StableIframeProps) {
     const hasMountedEverRef = useRef(false);
     const staticSrcRef = useRef<string>("");
-    const prevVideoIdRef = useRef<string | null>(null);
 
     // Si hay un video real asignado y la bandeja no está expulsada, registrar que ya montó
     if (videoId && !isEjected) {
       hasMountedEverRef.current = true;
       // Solo se calcula la URL del iframe UNA SOLA VEZ en toda la vida del componente.
-      // Jamás se muta el atributo src del iframe en cargas posteriores para evitar que Chromium
-      // destruya el contexto de navegación y reinicie el pipeline de audio de la otra bandeja.
+      // Siempre usamos autoplay=0 para evitar que una recarga del navegador dispare audio fantasma;
+      // el arranque real lo controla loadVideoIntoIframe / onReady según el estado vivo de la bandeja.
       if (!staticSrcRef.current) {
         const originParam =
           typeof window !== "undefined" && window.location.origin
             ? `&origin=${encodeURIComponent(window.location.origin)}`
             : "";
-        const autoPlayParam = autoPlay ? "&autoplay=1" : "&autoplay=0";
-        staticSrcRef.current = `https://www.youtube.com/embed/${videoId}?enablejsapi=1${autoPlayParam}&playsinline=1&controls=0&modestbranding=1&rel=0&widgetid=${
+        staticSrcRef.current = `https://www.youtube.com/embed/${videoId}?enablejsapi=1&autoplay=0&playsinline=1&controls=0&modestbranding=1&rel=0&widgetid=${
           deckId === "A" ? 1 : 2
         }${originParam}`;
       }
     }
 
+    // Si la bandeja está vacía, expulsada o en modo nativo, ocultar visualmente pero mantener el nodo vivo en el DOM
+    const isHidden = !videoId || isEjected;
+
+    // Garantía reactiva: cada vez que el iframe quede oculto/expulsado, silenciar y detener cualquier audio residual
+    useEffect(() => {
+      if (isHidden && iframeRef.current) {
+        silenceYoutubeIframe(iframeRef.current);
+      }
+    }, [isHidden, iframeRef]);
+
     // En arranque en frío (pantalla recién iniciada antes de cargar cualquier canción), no montar todavía
     if (!hasMountedEverRef.current) {
       return null;
     }
-
-    // Si la bandeja está vacía, expulsada o en modo nativo, ocultar visualmente pero mantener el nodo vivo en el DOM
-    const isHidden = !videoId || isEjected;
 
     const sendListeningHandshake = (el: HTMLIFrameElement | null) => {
       if (!el?.contentWindow) return;
@@ -1351,24 +1408,14 @@ export default function VirtualDjConsole({
   effectiveVolBRef.current = effectiveVolB;
 
   // Enviar comando a iframe de YouTube por postMessage
-  const sendPlayerCommand = (
-    iframe: HTMLIFrameElement | null,
-    func: string,
-    args: any[] = []
-  ) => {
-    if (!iframe?.contentWindow) return;
-    try {
-      iframe.contentWindow.postMessage(
-        JSON.stringify({
-          event: "command",
-          func,
-          args,
-        }),
-        "*"
-      );
-    } catch {
-      // Ignorar fallos de postMessage
+  const sendPlayerCommand = sendYoutubeCommand;
+
+  const isDeckStillExpectingYoutube = (deckId: "A" | "B" | undefined, vid: string) => {
+    if (!deckId) return true;
+    if (deckId === "A") {
+      return !isEjectedARef.current && deckModeARef.current === "youtube" && activeVideoIdARef.current === vid;
     }
+    return !isEjectedBRef.current && deckModeBRef.current === "youtube" && activeVideoIdBRef.current === vid;
   };
 
   // Cargar video en iframe de forma 100% aislada usando cueVideoById / loadVideoById por postMessage
@@ -1380,6 +1427,10 @@ export default function VirtualDjConsole({
     deckId?: "A" | "B",
     attempt: number = 0
   ) => {
+    if (!isDeckStillExpectingYoutube(deckId, vid)) {
+      return;
+    }
+
     const targetIframe =
       iframe ||
       (deckId === "A" ? iframeRefA.current : deckId === "B" ? iframeRefB.current : null);
@@ -1388,6 +1439,7 @@ export default function VirtualDjConsole({
       // Si el iframe aún no ha terminado de montar en el DOM (arranque en frío), reintentar progresivamente
       if (attempt < 8) {
         setTimeout(() => {
+          if (!isDeckStillExpectingYoutube(deckId, vid)) return;
           const retryIframe =
             deckId === "A" ? iframeRefA.current : deckId === "B" ? iframeRefB.current : null;
           loadVideoIntoIframe(retryIframe, vid, volume, autoPlay, deckId, attempt + 1);
@@ -1418,14 +1470,14 @@ export default function VirtualDjConsole({
       // Ráfaga de retries progresivos para garantizar arranque seguro incluso en arranque en frío de iframe
       [300, 750, 1400, 2300, 3400].forEach((delay, idx) => {
         setTimeout(() => {
+          if (!isDeckStillExpectingYoutube(deckId, vid)) return;
           const liveIframe =
             (deckId === "A" ? iframeRefA.current : deckId === "B" ? iframeRefB.current : null) ||
             targetIframe;
           if (!liveIframe) return;
-          const activeVid = deckId === "A" ? activeVideoIdARef.current : deckId === "B" ? activeVideoIdBRef.current : vid;
           const isStillPlaying = deckId === "A" ? isPlayingARef.current : deckId === "B" ? isPlayingBRef.current : true;
           const hasStarted = deckId === "A" ? hasPlaybackStartedARef.current : deckId === "B" ? hasPlaybackStartedBRef.current : false;
-          if (!isStillPlaying || (activeVid && activeVid !== vid)) return;
+          if (!isStillPlaying) return;
 
           if (deckId && liveIframe.contentWindow) {
             try {
@@ -1451,25 +1503,25 @@ export default function VirtualDjConsole({
         }, delay);
       });
     } else {
-      // Modo CUE (por defecto): Cargar en segundo 0 y pausado esperando PLAY manual del DJ
+      // Modo CUE (por defecto): Cargar en segundo 0 y pausado esperando PLAY manual del DJ.
+      // Nunca enviar seekTo(0, true) aquí porque en YouTube IFrame API puede disparar reproducción de ~1s.
       sendPlayerCommand(targetIframe, "cueVideoById", [vid, 0]);
       sendPlayerCommand(targetIframe, "pauseVideo");
-      sendPlayerCommand(targetIframe, "seekTo", [0, true]);
       sendPlayerCommand(targetIframe, "addEventListener", ["onStateChange"]);
       sendPlayerCommand(targetIframe, "addEventListener", ["onError"]);
       setTimeout(() => {
-        const isTargetPlayingNow = deckId === "A" ? (isPlayingARef.current || isPlayingA) : (isPlayingBRef.current || isPlayingB);
+        if (!isDeckStillExpectingYoutube(deckId, vid)) return;
+        const isTargetPlayingNow = deckId === "A" ? isPlayingARef.current : isPlayingBRef.current;
         if (targetIframe && !isTargetPlayingNow) {
           sendPlayerCommand(targetIframe, "pauseVideo");
-          sendPlayerCommand(targetIframe, "seekTo", [0, true]);
         }
       }, 350);
       setTimeout(() => {
-        const isTargetPlayingNow = deckId === "A" ? (isPlayingARef.current || isPlayingA) : (isPlayingBRef.current || isPlayingB);
+        if (!isDeckStillExpectingYoutube(deckId, vid)) return;
+        const isTargetPlayingNow = deckId === "A" ? isPlayingARef.current : isPlayingBRef.current;
         if (targetIframe && !isTargetPlayingNow) {
           sendPlayerCommand(targetIframe, "cueVideoById", [vid, 0]);
           sendPlayerCommand(targetIframe, "pauseVideo");
-          sendPlayerCommand(targetIframe, "seekTo", [0, true]);
         }
       }, 650);
     }
@@ -1491,16 +1543,21 @@ export default function VirtualDjConsole({
     return `${id}::${songId}::${title}::${artist}::${ytId}`;
   };
 
-  // Desbloquear audio del navegador (solo envía comandos a bandejas con pista activa real)
+  // Desbloquear audio del navegador (solo envía comandos a bandejas con pista YouTube activa real;
+  // si una bandeja está vacía/expulsada, asegura que su iframe quede silenciado).
   const unlockAudioA = () => {
     setAudioUnlocked(true);
     setIsMasterMuted(false);
     webDjEngine.unlock();
-    if (iframeRefA.current && videoIdA && !isEjectedA) {
-      const safeVolA = isMasterMuted ? 0 : Math.max(80, effectiveVolA);
-      sendPlayerCommand(iframeRefA.current, "unMute");
-      sendPlayerCommand(iframeRefA.current, "setVolume", [safeVolA]);
-      if (isPlayingA) sendPlayerCommand(iframeRefA.current, "playVideo");
+    if (iframeRefA.current) {
+      if (deckModeARef.current === "youtube" && activeVideoIdARef.current && !isEjectedARef.current) {
+        const safeVolA = Math.max(80, effectiveVolARef.current);
+        sendPlayerCommand(iframeRefA.current, "unMute");
+        sendPlayerCommand(iframeRefA.current, "setVolume", [safeVolA]);
+        if (isPlayingARef.current) sendPlayerCommand(iframeRefA.current, "playVideo");
+      } else {
+        silenceYoutubeIframe(iframeRefA.current);
+      }
     }
   };
 
@@ -1508,11 +1565,15 @@ export default function VirtualDjConsole({
     setAudioUnlocked(true);
     setIsMasterMuted(false);
     webDjEngine.unlock();
-    if (iframeRefB.current && videoIdB && !isEjectedB) {
-      const safeVolB = isMasterMuted ? 0 : Math.max(80, effectiveVolB);
-      sendPlayerCommand(iframeRefB.current, "unMute");
-      sendPlayerCommand(iframeRefB.current, "setVolume", [safeVolB]);
-      if (isPlayingB) sendPlayerCommand(iframeRefB.current, "playVideo");
+    if (iframeRefB.current) {
+      if (deckModeBRef.current === "youtube" && activeVideoIdBRef.current && !isEjectedBRef.current) {
+        const safeVolB = Math.max(80, effectiveVolBRef.current);
+        sendPlayerCommand(iframeRefB.current, "unMute");
+        sendPlayerCommand(iframeRefB.current, "setVolume", [safeVolB]);
+        if (isPlayingBRef.current) sendPlayerCommand(iframeRefB.current, "playVideo");
+      } else {
+        silenceYoutubeIframe(iframeRefB.current);
+      }
     }
   };
 
@@ -1520,17 +1581,25 @@ export default function VirtualDjConsole({
     setAudioUnlocked(true);
     setIsMasterMuted(false);
     webDjEngine.unlock();
-    if (iframeRefA.current && videoIdA && !isEjectedA) {
-      const safeVolA = isMasterMuted ? 0 : Math.max(80, effectiveVolA);
-      sendPlayerCommand(iframeRefA.current, "unMute");
-      sendPlayerCommand(iframeRefA.current, "setVolume", [safeVolA]);
-      if (isPlayingA) sendPlayerCommand(iframeRefA.current, "playVideo");
+    if (iframeRefA.current) {
+      if (deckModeARef.current === "youtube" && activeVideoIdARef.current && !isEjectedARef.current) {
+        const safeVolA = Math.max(80, effectiveVolARef.current);
+        sendPlayerCommand(iframeRefA.current, "unMute");
+        sendPlayerCommand(iframeRefA.current, "setVolume", [safeVolA]);
+        if (isPlayingARef.current) sendPlayerCommand(iframeRefA.current, "playVideo");
+      } else {
+        silenceYoutubeIframe(iframeRefA.current);
+      }
     }
-    if (iframeRefB.current && videoIdB && !isEjectedB) {
-      const safeVolB = isMasterMuted ? 0 : Math.max(80, effectiveVolB);
-      sendPlayerCommand(iframeRefB.current, "unMute");
-      sendPlayerCommand(iframeRefB.current, "setVolume", [safeVolB]);
-      if (isPlayingB) sendPlayerCommand(iframeRefB.current, "playVideo");
+    if (iframeRefB.current) {
+      if (deckModeBRef.current === "youtube" && activeVideoIdBRef.current && !isEjectedBRef.current) {
+        const safeVolB = Math.max(80, effectiveVolBRef.current);
+        sendPlayerCommand(iframeRefB.current, "unMute");
+        sendPlayerCommand(iframeRefB.current, "setVolume", [safeVolB]);
+        if (isPlayingBRef.current) sendPlayerCommand(iframeRefB.current, "playVideo");
+      } else {
+        silenceYoutubeIframe(iframeRefB.current);
+      }
     }
   };
 
@@ -1595,31 +1664,67 @@ export default function VirtualDjConsole({
         // 1. Mantener activo el ancla de audio para que el SO no suspenda el proceso
         startSilentAudioAnchor();
 
-        // 2. Anular el auto-pausado forzado por YouTube embebido en segundo plano solo si hay pista activa
-        if (isPlayingARef.current && iframeRefA.current && videoIdARef.current && !isEjectedARef.current) {
+        // 2. Anular el auto-pausado forzado por YouTube embebido en segundo plano solo si hay pista YouTube activa
+        if (
+          isPlayingARef.current &&
+          deckModeARef.current === "youtube" &&
+          iframeRefA.current &&
+          activeVideoIdARef.current &&
+          !isEjectedARef.current
+        ) {
           setTimeout(() => {
-            if (iframeRefA.current && videoIdARef.current && !isEjectedARef.current) {
+            if (
+              isPlayingARef.current &&
+              deckModeARef.current === "youtube" &&
+              iframeRefA.current &&
+              activeVideoIdARef.current &&
+              !isEjectedARef.current
+            ) {
               sendPlayerCommand(iframeRefA.current, "unMute");
               sendPlayerCommand(iframeRefA.current, "playVideo");
             }
           }, 150);
           setTimeout(() => {
-            if (iframeRefA.current && videoIdARef.current && !isEjectedARef.current) {
+            if (
+              isPlayingARef.current &&
+              deckModeARef.current === "youtube" &&
+              iframeRefA.current &&
+              activeVideoIdARef.current &&
+              !isEjectedARef.current
+            ) {
               sendPlayerCommand(iframeRefA.current, "unMute");
               sendPlayerCommand(iframeRefA.current, "playVideo");
             }
           }, 500);
         }
 
-        if (isPlayingBRef.current && iframeRefB.current && videoIdBRef.current && !isEjectedBRef.current) {
+        if (
+          isPlayingBRef.current &&
+          deckModeBRef.current === "youtube" &&
+          iframeRefB.current &&
+          activeVideoIdBRef.current &&
+          !isEjectedBRef.current
+        ) {
           setTimeout(() => {
-            if (iframeRefB.current && videoIdBRef.current && !isEjectedBRef.current) {
+            if (
+              isPlayingBRef.current &&
+              deckModeBRef.current === "youtube" &&
+              iframeRefB.current &&
+              activeVideoIdBRef.current &&
+              !isEjectedBRef.current
+            ) {
               sendPlayerCommand(iframeRefB.current, "unMute");
               sendPlayerCommand(iframeRefB.current, "playVideo");
             }
           }, 150);
           setTimeout(() => {
-            if (iframeRefB.current && videoIdBRef.current && !isEjectedBRef.current) {
+            if (
+              isPlayingBRef.current &&
+              deckModeBRef.current === "youtube" &&
+              iframeRefB.current &&
+              activeVideoIdBRef.current &&
+              !isEjectedBRef.current
+            ) {
               sendPlayerCommand(iframeRefB.current, "unMute");
               sendPlayerCommand(iframeRefB.current, "playVideo");
             }
@@ -1631,7 +1736,13 @@ export default function VirtualDjConsole({
         webDjEngine.unlock();
         startSilentAudioAnchor();
 
-        if (isPlayingARef.current && iframeRefA.current && videoIdARef.current && !isEjectedARef.current) {
+        if (
+          isPlayingARef.current &&
+          deckModeARef.current === "youtube" &&
+          iframeRefA.current &&
+          activeVideoIdARef.current &&
+          !isEjectedARef.current
+        ) {
           const volA = effectiveVolARef.current;
           if (volA === 0) {
             sendPlayerCommand(iframeRefA.current, "mute");
@@ -1641,8 +1752,17 @@ export default function VirtualDjConsole({
             sendPlayerCommand(iframeRefA.current, "setVolume", [volA]);
           }
           sendPlayerCommand(iframeRefA.current, "playVideo");
+        } else if (iframeRefA.current && (isEjectedARef.current || deckModeARef.current !== "youtube" || !activeVideoIdARef.current)) {
+          silenceYoutubeIframe(iframeRefA.current);
         }
-        if (isPlayingBRef.current && iframeRefB.current && videoIdBRef.current && !isEjectedBRef.current) {
+
+        if (
+          isPlayingBRef.current &&
+          deckModeBRef.current === "youtube" &&
+          iframeRefB.current &&
+          activeVideoIdBRef.current &&
+          !isEjectedBRef.current
+        ) {
           const volB = effectiveVolBRef.current;
           if (volB === 0) {
             sendPlayerCommand(iframeRefB.current, "mute");
@@ -1652,6 +1772,8 @@ export default function VirtualDjConsole({
             sendPlayerCommand(iframeRefB.current, "setVolume", [volB]);
           }
           sendPlayerCommand(iframeRefB.current, "playVideo");
+        } else if (iframeRefB.current && (isEjectedBRef.current || deckModeBRef.current !== "youtube" || !activeVideoIdBRef.current)) {
+          silenceYoutubeIframe(iframeRefB.current);
         }
       }
     };
@@ -1775,18 +1897,75 @@ export default function VirtualDjConsole({
     }
   }, [pitchB, isKeyLockB, deckModeB]);
 
+  // Prepara una bandeja para reproducir medio nativo (MP3/MP4 local o de Biblioteca) silenciando por completo su iframe de YouTube
+  const prepareDeckForNativeMedia = (
+    deck: "A" | "B",
+    url: string,
+    title: string,
+    isVideo: boolean,
+    syntheticTrack: SongRequestData
+  ) => {
+    if (deck === "A") {
+      searchRequestIdA.current++;
+      if (watchdogTimerARef.current) {
+        clearTimeout(watchdogTimerARef.current);
+        watchdogTimerARef.current = null;
+      }
+      silenceYoutubeIframe(iframeRefA.current);
+      activeVideoIdARef.current = null;
+      videoIdARef.current = null;
+      hasPlaybackStartedARef.current = false;
+      setVideoIdA(null);
+      setIsLoadingVideoA(false);
+      if (localAudioUrlA && localAudioUrlA.startsWith("blob:") && localAudioUrlA !== url) {
+        try { URL.revokeObjectURL(localAudioUrlA); } catch {}
+      }
+      setIsVideoA(isVideo);
+      deckModeARef.current = "native";
+      setDeckModeA("native");
+      setLocalAudioUrlA(url);
+      setLocalAudioNameA(title);
+      setDeckTrackA(syntheticTrack);
+      setManualTrackA(syntheticTrack);
+      isEjectedARef.current = false;
+      setIsEjectedA(false);
+      setPlaybackSecondsA(0);
+      playbackSecondsARef.current = 0;
+    } else {
+      searchRequestIdB.current++;
+      if (watchdogTimerBRef.current) {
+        clearTimeout(watchdogTimerBRef.current);
+        watchdogTimerBRef.current = null;
+      }
+      silenceYoutubeIframe(iframeRefB.current);
+      activeVideoIdBRef.current = null;
+      videoIdBRef.current = null;
+      hasPlaybackStartedBRef.current = false;
+      setVideoIdB(null);
+      setIsLoadingVideoB(false);
+      if (localAudioUrlB && localAudioUrlB.startsWith("blob:") && localAudioUrlB !== url) {
+        try { URL.revokeObjectURL(localAudioUrlB); } catch {}
+      }
+      setIsVideoB(isVideo);
+      deckModeBRef.current = "native";
+      setDeckModeB("native");
+      setLocalAudioUrlB(url);
+      setLocalAudioNameB(title);
+      setDeckTrackB(syntheticTrack);
+      setManualTrackB(syntheticTrack);
+      isEjectedBRef.current = false;
+      setIsEjectedB(false);
+      setPlaybackSecondsB(0);
+      playbackSecondsBRef.current = 0;
+    }
+  };
+
   // Controladores de carga de archivos locales MP3 / WAV / MP4 Video
   const handleLoadLocalFileA = (file: File) => {
     if (!file) return;
     const isVideo = file.type.startsWith("video/") || Boolean(file.name.match(/\.(mp4|webm|mov|m4v|mkv|avi)$/i));
-    setIsVideoA(isVideo);
-
     const url = URL.createObjectURL(file);
-    setLocalAudioUrlA(url);
     const cleanName = file.name.replace(/\.[^/.]+$/, "");
-    setLocalAudioNameA(cleanName);
-    setDeckModeA("native");
-    setIsEjectedA(false);
 
     const syntheticTrack: SongRequestData = {
       id: `local-a-${Date.now()}`,
@@ -1808,9 +1987,8 @@ export default function VirtualDjConsole({
       },
     };
 
-    setDeckTrackA(syntheticTrack);
-    setManualTrackA(syntheticTrack);
-    setPlaybackSecondsA(0);
+    prepareDeckForNativeMedia("A", url, cleanName, isVideo, syntheticTrack);
+    isPlayingARef.current = false;
     setIsPlayingA(false);
     webDjEngine.unlock();
 
@@ -1826,14 +2004,8 @@ export default function VirtualDjConsole({
   const handleLoadLocalFileB = (file: File) => {
     if (!file) return;
     const isVideo = file.type.startsWith("video/") || Boolean(file.name.match(/\.(mp4|webm|mov|m4v|mkv|avi)$/i));
-    setIsVideoB(isVideo);
-
     const url = URL.createObjectURL(file);
-    setLocalAudioUrlB(url);
     const cleanName = file.name.replace(/\.[^/.]+$/, "");
-    setLocalAudioNameB(cleanName);
-    setDeckModeB("native");
-    setIsEjectedB(false);
 
     const syntheticTrack: SongRequestData = {
       id: `local-b-${Date.now()}`,
@@ -1855,9 +2027,8 @@ export default function VirtualDjConsole({
       },
     };
 
-    setDeckTrackB(syntheticTrack);
-    setManualTrackB(syntheticTrack);
-    setPlaybackSecondsB(0);
+    prepareDeckForNativeMedia("B", url, cleanName, isVideo, syntheticTrack);
+    isPlayingBRef.current = false;
     setIsPlayingB(false);
     webDjEngine.unlock();
 
@@ -2207,10 +2378,22 @@ export default function VirtualDjConsole({
         if (isClearingDeckRef.current) return;
         webDjEngine.unlock();
         startSilentAudioAnchor();
-        if (isPlayingARef.current && iframeRefA.current && !isEjectedARef.current) {
+        if (
+          isPlayingARef.current &&
+          deckModeARef.current === "youtube" &&
+          iframeRefA.current &&
+          activeVideoIdARef.current &&
+          !isEjectedARef.current
+        ) {
           sendPlayerCommand(iframeRefA.current, "playVideo");
         }
-        if (isPlayingBRef.current && iframeRefB.current && !isEjectedBRef.current) {
+        if (
+          isPlayingBRef.current &&
+          deckModeBRef.current === "youtube" &&
+          iframeRefB.current &&
+          activeVideoIdBRef.current &&
+          !isEjectedBRef.current
+        ) {
           sendPlayerCommand(iframeRefB.current, "playVideo");
         }
         try {
@@ -2575,26 +2758,27 @@ export default function VirtualDjConsole({
     // Salvaguarda absoluta: Asegurar que si Deck B está sonando en vivo (ref real), continúe al aire sin pestañear
     if (isPlayingBRef.current) {
       setIsPlayingB(true);
-      if (iframeRefB.current) {
+      if (deckModeBRef.current === "youtube" && activeVideoIdBRef.current && !isEjectedBRef.current && iframeRefB.current) {
         sendPlayerCommand(iframeRefB.current, "playVideo");
       }
     }
+    // Silenciar cualquier YouTube anterior de Deck A hasta que la nueva pista esté lista
+    silenceYoutubeIframe(iframeRefA.current);
+    deckModeARef.current = "youtube";
     setDeckModeA("youtube");
-    if (audioRefA.current) {
-      audioRefA.current.pause();
-      audioRefA.current.currentTime = 0;
-      audioRefA.current.src = "";
-    }
+    resetNativeMediaElement(audioRefA.current, localAudioUrlA);
     setLocalAudioUrlA(null);
     setLocalAudioNameA(null);
     prevTrackAKeyRef.current = trackKey;
     activeTrackReqIdARef.current = track.id;
     activeQueueEntryIdARef.current = queueEntryId || null;
     activeVideoIdARef.current = null;
+    videoIdARef.current = null;
     deckTrackALoadedTimeRef.current = Date.now();
     setPlaybackSecondsA(0);
     playbackSecondsARef.current = 0;
     setActiveLoopA(null);
+    isEjectedARef.current = false;
     setIsEjectedA(false);
     setDeckTrackA(track);
     setManualTrackA(track);
@@ -2752,26 +2936,27 @@ export default function VirtualDjConsole({
     // Salvaguarda absoluta: Asegurar que si Deck A está sonando en vivo (ref real), continúe al aire sin pestañear
     if (isPlayingARef.current) {
       setIsPlayingA(true);
-      if (iframeRefA.current) {
+      if (deckModeARef.current === "youtube" && activeVideoIdARef.current && !isEjectedARef.current && iframeRefA.current) {
         sendPlayerCommand(iframeRefA.current, "playVideo");
       }
     }
+    // Silenciar cualquier YouTube anterior de Deck B hasta que la nueva pista esté lista
+    silenceYoutubeIframe(iframeRefB.current);
+    deckModeBRef.current = "youtube";
     setDeckModeB("youtube");
-    if (audioRefB.current) {
-      audioRefB.current.pause();
-      audioRefB.current.currentTime = 0;
-      audioRefB.current.src = "";
-    }
+    resetNativeMediaElement(audioRefB.current, localAudioUrlB);
     setLocalAudioUrlB(null);
     setLocalAudioNameB(null);
     activeTrackReqIdBRef.current = track.id;
     activeQueueEntryIdBRef.current = queueEntryId || null;
     prevTrackBKeyRef.current = trackKey;
     activeVideoIdBRef.current = null;
+    videoIdBRef.current = null;
     deckTrackBLoadedTimeRef.current = Date.now();
     setPlaybackSecondsB(0);
     playbackSecondsBRef.current = 0;
     setActiveLoopB(null);
+    isEjectedBRef.current = false;
     setIsEjectedB(false);
     setDeckTrackB(track);
     setDeckQueueEntryIdB(queueEntryId || null);
@@ -2904,38 +3089,43 @@ export default function VirtualDjConsole({
 
     searchRequestIdA.current++;
     isPlayingARef.current = false;
+    isEjectedARef.current = true;
+    prevTrackAKeyRef.current = null;
+    activeVideoIdARef.current = null;
+    videoIdARef.current = null;
+    activeTrackReqIdARef.current = null;
+    activeQueueEntryIdARef.current = null;
+    hasPlaybackStartedARef.current = false;
+    deckTrackALoadedTimeRef.current = 0;
+    playbackSecondsARef.current = 0;
+
     if (watchdogTimerARef.current) {
       clearTimeout(watchdogTimerARef.current);
       watchdogTimerARef.current = null;
     }
 
-    // Pausar y rebobinar el iframe persistente sin destruir su nodo en el DOM
-    if (iframeRefA.current) {
-      sendPlayerCommand(iframeRefA.current, "pauseVideo");
-      sendPlayerCommand(iframeRefA.current, "seekTo", [0, true]);
-    }
+    // Silenciar, pausar y detener por completo ambos motores (iframe YouTube + media nativo) sin seekTo(0)
+    // para evitar el reinicio fantasma de ~1 segundo al finalizar o borrar la pista.
+    silenceYoutubeIframe(iframeRefA.current);
+    [150, 450].forEach((delay) => {
+      setTimeout(() => {
+        if (isEjectedARef.current || !activeVideoIdARef.current || deckModeARef.current !== "youtube") {
+          silenceYoutubeIframe(iframeRefA.current);
+        }
+      }, delay);
+    });
 
-    if (deckModeA === "native" && audioRefA.current) {
-      audioRefA.current.pause();
-      audioRefA.current.currentTime = 0;
-      audioRefA.current.src = "";
-      setLocalAudioUrlA(null);
-      setLocalAudioNameA(null);
-    }
-    // El iframe permanece vivo en el DOM (Opción 1), oculto tras el HUD de bandeja vacía
-    prevTrackAKeyRef.current = null;
-    activeVideoIdARef.current = null;
-    activeTrackReqIdARef.current = null;
-    activeQueueEntryIdARef.current = null;
-    hasPlaybackStartedARef.current = false;
+    resetNativeMediaElement(audioRefA.current, localAudioUrlA);
+    setLocalAudioUrlA(null);
+    setLocalAudioNameA(null);
+
+    // El iframe permanece vivo en el DOM (Opción 1), silenciado y oculto tras el HUD de bandeja vacía
     setVideoIdA(null);
     setIsEjectedA(true);
     setDeckTrackA(null);
     setManualTrackA(null);
     setIsPlayingA(false);
-    deckTrackALoadedTimeRef.current = Date.now();
     setPlaybackSecondsA(0);
-    playbackSecondsARef.current = 0;
     setActiveLoopA(null);
     setIsLoadingVideoA(false);
     setIsVideoA(false);
@@ -2943,13 +3133,13 @@ export default function VirtualDjConsole({
     // Salvaguarda absoluta: Asegurar que si Deck B está sonando en vivo (ref real), continúe al aire sin pestañear
     if (isPlayingBRef.current) {
       setIsPlayingB(true);
-      if (iframeRefB.current) {
+      if (deckModeBRef.current === "youtube" && activeVideoIdBRef.current && !isEjectedBRef.current && iframeRefB.current) {
         sendPlayerCommand(iframeRefB.current, "playVideo");
       }
     } else if (!isAuto) {
       onPlaybackControl?.("ENDED", "A");
     }
-  }, [deckModeA, isPlayingB, onPlaybackControl]);
+  }, [localAudioUrlA, onPlaybackControl]);
 
   // Limpiar / Expulsar pista de DECK B (Aislamiento Total: Deck A NUNCA es afectada)
   const handleClearDeckB = useCallback((isAuto: boolean = false) => {
@@ -2966,30 +3156,37 @@ export default function VirtualDjConsole({
 
     searchRequestIdB.current++;
     isPlayingBRef.current = false;
+    isEjectedBRef.current = true;
+    prevTrackBKeyRef.current = null;
+    activeVideoIdBRef.current = null;
+    videoIdBRef.current = null;
+    activeTrackReqIdBRef.current = null;
+    activeQueueEntryIdBRef.current = null;
+    hasPlaybackStartedBRef.current = false;
+    deckTrackBLoadedTimeRef.current = 0;
+    playbackSecondsBRef.current = 0;
+
     if (watchdogTimerBRef.current) {
       clearTimeout(watchdogTimerBRef.current);
       watchdogTimerBRef.current = null;
     }
 
-    // Pausar y rebobinar el iframe persistente sin destruir su nodo en el DOM
-    if (iframeRefB.current) {
-      sendPlayerCommand(iframeRefB.current, "pauseVideo");
-      sendPlayerCommand(iframeRefB.current, "seekTo", [0, true]);
-    }
+    // Silenciar, pausar y detener por completo ambos motores (iframe YouTube + media nativo) sin seekTo(0)
+    // para evitar el reinicio fantasma de ~1 segundo al finalizar o borrar la pista.
+    silenceYoutubeIframe(iframeRefB.current);
+    [150, 450].forEach((delay) => {
+      setTimeout(() => {
+        if (isEjectedBRef.current || !activeVideoIdBRef.current || deckModeBRef.current !== "youtube") {
+          silenceYoutubeIframe(iframeRefB.current);
+        }
+      }, delay);
+    });
 
-    if (deckModeB === "native" && audioRefB.current) {
-      audioRefB.current.pause();
-      audioRefB.current.currentTime = 0;
-      audioRefB.current.src = "";
-      setLocalAudioUrlB(null);
-      setLocalAudioNameB(null);
-    }
-    // El iframe permanece vivo en el DOM (Opción 1), oculto tras el HUD de bandeja vacía
-    prevTrackBKeyRef.current = null;
-    activeVideoIdBRef.current = null;
-    activeTrackReqIdBRef.current = null;
-    activeQueueEntryIdBRef.current = null;
-    hasPlaybackStartedBRef.current = false;
+    resetNativeMediaElement(audioRefB.current, localAudioUrlB);
+    setLocalAudioUrlB(null);
+    setLocalAudioNameB(null);
+
+    // El iframe permanece vivo en el DOM (Opción 1), silenciado y oculto tras el HUD de bandeja vacía
     setVideoIdB(null);
     setIsEjectedB(true);
     setDeckTrackB(null);
@@ -2997,9 +3194,7 @@ export default function VirtualDjConsole({
     setManualTrackB(null);
     setSelectedQueueIdB("EMPTY");
     setIsPlayingB(false);
-    deckTrackBLoadedTimeRef.current = Date.now();
     setPlaybackSecondsB(0);
-    playbackSecondsBRef.current = 0;
     setActiveLoopB(null);
     setIsLoadingVideoB(false);
     setIsVideoB(false);
@@ -3008,13 +3203,13 @@ export default function VirtualDjConsole({
     // Salvaguarda absoluta: Asegurar que si Deck A está sonando en vivo (ref real), continúe al aire sin pestañear
     if (isPlayingARef.current) {
       setIsPlayingA(true);
-      if (iframeRefA.current) {
+      if (deckModeARef.current === "youtube" && activeVideoIdARef.current && !isEjectedARef.current && iframeRefA.current) {
         sendPlayerCommand(iframeRefA.current, "playVideo");
       }
     } else if (!isAuto) {
       onPlaybackControl?.("ENDED", "B");
     }
-  }, [deckModeB, isPlayingA, onPlaybackControl]);
+  }, [localAudioUrlB, onPlaybackControl]);
 
   useEffect(() => {
     handleClearDeckARef.current = handleClearDeckA;
@@ -3054,10 +3249,11 @@ export default function VirtualDjConsole({
 
     isPlayingARef.current = false;
     setIsPlayingA(false);
-    if (deckModeA === "native" && audioRefA.current) {
+    if (audioRefA.current) {
       audioRefA.current.pause();
-    } else if (iframeRefA.current) {
-      sendPlayerCommand(iframeRefA.current, "pauseVideo");
+    }
+    if (iframeRefA.current) {
+      silenceYoutubeIframe(iframeRefA.current);
     }
 
     lastFinishedDeckRef.current = "A";
@@ -3163,10 +3359,11 @@ export default function VirtualDjConsole({
 
     isPlayingBRef.current = false;
     setIsPlayingB(false);
-    if (deckModeB === "native" && audioRefB.current) {
+    if (audioRefB.current) {
       audioRefB.current.pause();
-    } else if (iframeRefB.current) {
-      sendPlayerCommand(iframeRefB.current, "pauseVideo");
+    }
+    if (iframeRefB.current) {
+      silenceYoutubeIframe(iframeRefB.current);
     }
 
     lastFinishedDeckRef.current = "B";
@@ -3303,6 +3500,8 @@ export default function VirtualDjConsole({
       if (data.event === "onReady" || data.event === "initialDelivery") {
         const targetIframe = deck === "A" ? iframeRefA.current : iframeRefB.current;
         const isTargetPlaying = deck === "A" ? isPlayingARef.current : isPlayingBRef.current;
+        const isTargetEjected = deck === "A" ? isEjectedARef.current : isEjectedBRef.current;
+        const targetDeckMode = deck === "A" ? deckModeARef.current : deckModeBRef.current;
         const activeVid = deck === "A" ? activeVideoIdARef.current : activeVideoIdBRef.current;
         const hasStarted = deck === "A" ? hasPlaybackStartedARef.current : hasPlaybackStartedBRef.current;
         const effectiveVol = deck === "A" ? (effectiveVolARef.current || 80) : (effectiveVolBRef.current || 80);
@@ -3310,13 +3509,15 @@ export default function VirtualDjConsole({
         if (targetIframe) {
           sendPlayerCommand(targetIframe, "addEventListener", ["onStateChange"]);
           sendPlayerCommand(targetIframe, "addEventListener", ["onError"]);
-          if (isTargetPlaying) {
-            if (activeVid && !hasStarted) {
+          if (isTargetPlaying && !isTargetEjected && targetDeckMode === "youtube" && activeVid) {
+            if (!hasStarted) {
               sendPlayerCommand(targetIframe, "loadVideoById", [activeVid, 0]);
             }
             sendPlayerCommand(targetIframe, "unMute");
             sendPlayerCommand(targetIframe, "setVolume", [Math.max(effectiveVol, 80)]);
             sendPlayerCommand(targetIframe, "playVideo");
+          } else if (isTargetEjected || targetDeckMode !== "youtube" || !activeVid) {
+            silenceYoutubeIframe(targetIframe);
           }
         }
       }
@@ -3329,8 +3530,27 @@ export default function VirtualDjConsole({
         playerState = data.info.playerState;
       }
 
+      const isTargetEjected = deck === "A" ? isEjectedARef.current : isEjectedBRef.current;
+      const targetDeckMode = deck === "A" ? deckModeARef.current : deckModeBRef.current;
+      const activeVid = deck === "A" ? activeVideoIdARef.current : activeVideoIdBRef.current;
+      const isTargetPlaying = deck === "A" ? isPlayingARef.current : isPlayingBRef.current;
+      const targetIframe = deck === "A" ? iframeRefA.current : iframeRefB.current;
+
       // Confirmación de que el video está reproduciendo o cargando chunks (playerState === 1 jugando, playerState === 3 buffering)
       if (playerState === 1 || playerState === 3) {
+        // Si la bandeja está expulsada, vacía o en modo nativo, cortar inmediatamente cualquier reproducción fantasma en segundo plano
+        if (isTargetEjected || targetDeckMode !== "youtube" || !activeVid) {
+          silenceYoutubeIframe(targetIframe);
+          return;
+        }
+        // Si la bandeja está pausada explícitamente por el DJ, no desmutear ni re-activar
+        if (!isTargetPlaying) {
+          if (playerState === 1) {
+            sendPlayerCommand(targetIframe, "pauseVideo");
+          }
+          return;
+        }
+
         if (deck === "A") {
           hasPlaybackStartedARef.current = true;
           if (watchdogTimerARef.current) {
@@ -3387,62 +3607,62 @@ export default function VirtualDjConsole({
       }
 
       // 4. Sincronización continua de tiempo real y duración si YouTube entrega datos
-      if (typeof data.info?.duration === "number" && data.info.duration > 0) {
-        const d = Math.floor(data.info.duration);
-        if (deck === "A") {
-          setRealDurationA(d);
-        } else {
-          setRealDurationB(d);
+      if (!isTargetEjected && targetDeckMode === "youtube" && activeVid) {
+        if (typeof data.info?.duration === "number" && data.info.duration > 0) {
+          const d = Math.floor(data.info.duration);
+          if (deck === "A") {
+            setRealDurationA(d);
+          } else {
+            setRealDurationB(d);
+          }
         }
-      }
 
-      if (typeof data.info?.currentTime === "number" && data.info.currentTime > 0) {
-        if (deck === "A") {
-          hasPlaybackStartedARef.current = true;
-          if (watchdogTimerARef.current) {
-            clearTimeout(watchdogTimerARef.current);
-            watchdogTimerARef.current = null;
+        if (isTargetPlaying && typeof data.info?.currentTime === "number" && data.info.currentTime > 0) {
+          if (deck === "A") {
+            hasPlaybackStartedARef.current = true;
+            if (watchdogTimerARef.current) {
+              clearTimeout(watchdogTimerARef.current);
+              watchdogTimerARef.current = null;
+            }
+            setPlaybackSecondsA(Math.floor(data.info.currentTime));
+          } else {
+            hasPlaybackStartedBRef.current = true;
+            if (watchdogTimerBRef.current) {
+              clearTimeout(watchdogTimerBRef.current);
+              watchdogTimerBRef.current = null;
+            }
+            setPlaybackSecondsB(Math.floor(data.info.currentTime));
           }
-          setPlaybackSecondsA(Math.floor(data.info.currentTime));
-        } else {
-          hasPlaybackStartedBRef.current = true;
-          if (watchdogTimerBRef.current) {
-            clearTimeout(watchdogTimerBRef.current);
-            watchdogTimerBRef.current = null;
-          }
-          setPlaybackSecondsB(Math.floor(data.info.currentTime));
         }
       }
 
       // 5. Fin normal de la canción (playerState === 0)
       if (playerState === 0) {
         if (isClearingDeckRef.current) return;
+        // Si la bandeja ya fue vaciada, expulsada, pausada o está en modo nativo, NUNCA reanudar con playVideo
+        if (isTargetEjected || targetDeckMode !== "youtube" || !activeVid || !isTargetPlaying) {
+          return;
+        }
+
         const currentSeconds = deck === "A" ? playbackSecondsARef.current : playbackSecondsBRef.current;
         const currentDuration = deck === "A" ? Math.max(30, trackADuration) : Math.max(30, trackBDuration);
         const loadedTime = deck === "A" ? deckTrackALoadedTimeRef.current : deckTrackBLoadedTimeRef.current;
-        const timeSinceLoaded = Date.now() - (loadedTime || 0);
+        const timeSinceLoaded = loadedTime > 0 ? Date.now() - loadedTime : 999999;
+        const isNearEnd = currentDuration > 0 && currentSeconds >= currentDuration - 10;
 
-        // Salvaguarda: Una canción NUNCA finaliza legítimamente en menos de 20 segundos de haber sido montada o reproducida.
-        // Si YouTube envía playerState === 0 prematuramente (fin de pre-roll publicitario, buffer inicial o handshake),
-        // forzamos playVideo para continuar con el audio real y NO cortar la pista.
-        if (timeSinceLoaded < 20000 || (currentSeconds < 20 && currentSeconds < currentDuration - 5)) {
+        // Salvaguarda: Una canción NUNCA finaliza legítimamente en menos de 20 segundos de haber sido montada o reproducida
+        // (salvo que el DJ haya saltado manualmente cerca del final).
+        if (!isNearEnd && (timeSinceLoaded < 20000 || (currentSeconds < 20 && currentSeconds < currentDuration - 5))) {
           console.warn(`[DJ Console] Ignorando playerState === 0 prematuro (montada hace ${Math.round(timeSinceLoaded / 1000)}s, ${currentSeconds}s de reproducción) en Deck ${deck}. Reanudando reproducción...`);
-          const targetIframe = deck === "A" ? iframeRefA.current : iframeRefB.current;
           if (targetIframe) {
             sendPlayerCommand(targetIframe, "playVideo");
           }
           return;
         }
 
-        if (
-          deck === "A" &&
-          (isPlayingARef.current || isPlayingA)
-        ) {
+        if (deck === "A") {
           handleDeckAEndedRef.current?.();
-        } else if (
-          deck === "B" &&
-          (isPlayingBRef.current || isPlayingB)
-        ) {
+        } else {
           handleDeckBEndedRef.current?.();
         }
       }
@@ -3661,7 +3881,7 @@ export default function VirtualDjConsole({
 
   // Sincronización de volumen y mute en Deck A
   useEffect(() => {
-    if (videoIdA && iframeRefA.current) {
+    if (videoIdA && !isEjectedA && deckModeA === "youtube" && iframeRefA.current) {
       if (isMasterMuted || channelVolA === 0 || masterVolume === 0) {
         sendPlayerCommand(iframeRefA.current, "mute");
         sendPlayerCommand(iframeRefA.current, "setVolume", [0]);
@@ -3670,11 +3890,11 @@ export default function VirtualDjConsole({
         sendPlayerCommand(iframeRefA.current, "setVolume", [Math.max(1, effectiveVolA)]);
       }
     }
-  }, [effectiveVolA, videoIdA, isMasterMuted, channelVolA, masterVolume]);
+  }, [effectiveVolA, videoIdA, isEjectedA, deckModeA, isMasterMuted, channelVolA, masterVolume]);
 
   // Sincronización de volumen y mute en Deck B
   useEffect(() => {
-    if (videoIdB && iframeRefB.current) {
+    if (videoIdB && !isEjectedB && deckModeB === "youtube" && iframeRefB.current) {
       if (isMasterMuted || channelVolB === 0 || masterVolume === 0) {
         sendPlayerCommand(iframeRefB.current, "mute");
         sendPlayerCommand(iframeRefB.current, "setVolume", [0]);
@@ -3683,27 +3903,27 @@ export default function VirtualDjConsole({
         sendPlayerCommand(iframeRefB.current, "setVolume", [Math.max(1, effectiveVolB)]);
       }
     }
-  }, [effectiveVolB, videoIdB, isMasterMuted, channelVolB, masterVolume]);
+  }, [effectiveVolB, videoIdB, isEjectedB, deckModeB, isMasterMuted, channelVolB, masterVolume]);
 
   // Sincronización de Play/Pausa en Deck A (Estricta y aislada: sin dependencias espurias de volumen)
   useEffect(() => {
-    if (!videoIdA || !iframeRefA.current) return;
+    if (!videoIdA || isEjectedA || deckModeA !== "youtube" || !iframeRefA.current) return;
     if (isPlayingA) {
       sendPlayerCommand(iframeRefA.current, "playVideo");
     } else {
       sendPlayerCommand(iframeRefA.current, "pauseVideo");
     }
-  }, [isPlayingA, videoIdA]);
+  }, [isPlayingA, videoIdA, isEjectedA, deckModeA]);
 
   // Sincronización de Play/Pausa en Deck B (Estricta y aislada: sin dependencias espurias de volumen)
   useEffect(() => {
-    if (!videoIdB || !iframeRefB.current) return;
+    if (!videoIdB || isEjectedB || deckModeB !== "youtube" || !iframeRefB.current) return;
     if (isPlayingB) {
       sendPlayerCommand(iframeRefB.current, "playVideo");
     } else {
       sendPlayerCommand(iframeRefB.current, "pauseVideo");
     }
-  }, [isPlayingB, videoIdB]);
+  }, [isPlayingB, videoIdB, isEjectedB, deckModeB]);
 
   // Sincronización de Pitch Fader (Playback Rate)
   useEffect(() => {
@@ -3949,8 +4169,10 @@ export default function VirtualDjConsole({
           setIsEnganchando(false);
           setCrossfaderValue(100);
           setTransitionProgress(100);
+          isPlayingARef.current = false;
           setIsPlayingA(false); // Detener Deck A
           if (iframeRefA.current) sendPlayerCommand(iframeRefA.current, "pauseVideo");
+          if (audioRefA.current) audioRefA.current.pause();
           setEngancheDirection("B_TO_A");
 
           const queueEntryId = effectiveQueueEntryB?.id;
@@ -4008,8 +4230,10 @@ export default function VirtualDjConsole({
           setIsEnganchando(false);
           setCrossfaderValue(-100);
           setTransitionProgress(100);
+          isPlayingBRef.current = false;
           setIsPlayingB(false); // Detener Deck B
           if (iframeRefB.current) sendPlayerCommand(iframeRefB.current, "pauseVideo");
+          if (audioRefB.current) audioRefB.current.pause();
           setEngancheDirection("A_TO_B");
 
           showFeedback("success", `🎉 ¡Enganche B ➔ A completado! "${trackA.song?.title || trackA.customTitle}" al aire`);
@@ -4035,8 +4259,11 @@ export default function VirtualDjConsole({
       unlockAudioB();
       djSoundEffects.playScratch();
       setCrossfaderValue(100);
+      isPlayingARef.current = false;
       setIsPlayingA(false);
       if (iframeRefA.current) sendPlayerCommand(iframeRefA.current, "pauseVideo");
+      if (audioRefA.current) audioRefA.current.pause();
+      isPlayingBRef.current = true;
       setIsPlayingB(true);
       setEngancheDirection("B_TO_A");
       const queueEntryId = effectiveQueueEntryB?.id;
@@ -4055,8 +4282,11 @@ export default function VirtualDjConsole({
       unlockAudioA();
       djSoundEffects.playScratch();
       setCrossfaderValue(-100);
+      isPlayingBRef.current = false;
       setIsPlayingB(false);
       if (iframeRefB.current) sendPlayerCommand(iframeRefB.current, "pauseVideo");
+      if (audioRefB.current) audioRefB.current.pause();
+      isPlayingARef.current = true;
       setIsPlayingA(true);
       setEngancheDirection("A_TO_B");
       showFeedback("success", `⚡ ¡Corte Directo B ➔ A! Deck A al aire`);
@@ -4447,14 +4677,8 @@ export default function VirtualDjConsole({
 
     if (song.fileUrl) {
       const isVideo = Boolean(song.fileUrl.match(/\.(mp4|webm|mov|m4v|mkv)/i));
-      setIsVideoA(isVideo);
-      setDeckModeA("native");
-      setLocalAudioUrlA(song.fileUrl);
-      setLocalAudioNameA(song.title);
-      setDeckTrackA(syntheticTrack);
-      setManualTrackA(syntheticTrack);
-      setIsEjectedA(false);
-      setPlaybackSecondsA(0);
+      prepareDeckForNativeMedia("A", song.fileUrl, song.title, isVideo, syntheticTrack);
+      isPlayingARef.current = false;
       setIsPlayingA(false);
       if (audioRefA.current) {
         audioRefA.current.src = song.fileUrl;
@@ -4494,14 +4718,8 @@ export default function VirtualDjConsole({
 
     if (song.fileUrl) {
       const isVideo = Boolean(song.fileUrl.match(/\.(mp4|webm|mov|m4v|mkv)/i));
-      setIsVideoB(isVideo);
-      setDeckModeB("native");
-      setLocalAudioUrlB(song.fileUrl);
-      setLocalAudioNameB(song.title);
-      setDeckTrackB(syntheticTrack);
-      setManualTrackB(syntheticTrack);
-      setIsEjectedB(false);
-      setPlaybackSecondsB(0);
+      prepareDeckForNativeMedia("B", song.fileUrl, song.title, isVideo, syntheticTrack);
+      isPlayingBRef.current = false;
       setIsPlayingB(false);
       if (audioRefB.current) {
         audioRefB.current.src = song.fileUrl;
@@ -4595,15 +4813,7 @@ export default function VirtualDjConsole({
     if (targetDeck === "A") {
       if (song.fileUrl) {
         const isVideo = Boolean(song.fileUrl.match(/\.(mp4|webm|mov|m4v|mkv)/i));
-        setIsVideoA(isVideo);
-        setDeckModeA("native");
-        setLocalAudioUrlA(song.fileUrl);
-        setLocalAudioNameA(song.title);
-        setDeckTrackA(syntheticTrack);
-        setManualTrackA(syntheticTrack);
-        setIsEjectedA(false);
-        setPlaybackSecondsA(0);
-        playbackSecondsARef.current = 0;
+        prepareDeckForNativeMedia("A", song.fileUrl, song.title, isVideo, syntheticTrack);
         if (shouldAutoPlay) {
           unlockAudioA();
           setCrossfaderValue(-100);
@@ -4644,15 +4854,7 @@ export default function VirtualDjConsole({
     } else {
       if (song.fileUrl) {
         const isVideo = Boolean(song.fileUrl.match(/\.(mp4|webm|mov|m4v|mkv)/i));
-        setIsVideoB(isVideo);
-        setDeckModeB("native");
-        setLocalAudioUrlB(song.fileUrl);
-        setLocalAudioNameB(song.title);
-        setDeckTrackB(syntheticTrack);
-        setManualTrackB(syntheticTrack);
-        setIsEjectedB(false);
-        setPlaybackSecondsB(0);
-        playbackSecondsBRef.current = 0;
+        prepareDeckForNativeMedia("B", song.fileUrl, song.title, isVideo, syntheticTrack);
         if (shouldAutoPlay) {
           unlockAudioB();
           setCrossfaderValue(100);
