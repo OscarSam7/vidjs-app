@@ -273,6 +273,8 @@ export default function ClientSuperApp() {
       href: string;
       external?: boolean;
       ctaLabel: string;
+      secondaryHref?: string;
+      secondaryLabel?: string;
     }> = [];
 
     for (const c of exploreData?.contests || []) {
@@ -284,8 +286,8 @@ export default function ClientSuperApp() {
         subtitle: c.description || `Certamen oficial en ${c.tenant.name}. ¡Postúlate desde tu mesa o desde la app!`,
         venueLabel: c.tenant.name,
         dateLabel: c.registrationFee > 0 ? `Inscripción $${c.registrationFee.toLocaleString()}` : "Inscripción Gratuita",
-        href: `/guest?venue=${c.tenant.slug}`,
-        ctaLabel: "Participar Ahora",
+        href: `/guest?venue=${encodeURIComponent(c.tenant.slug)}`,
+        ctaLabel: "Ingresar al Local",
       });
     }
 
@@ -323,21 +325,25 @@ export default function ClientSuperApp() {
     }
 
     for (const ev of (exploreData?.events || []).slice(0, 6)) {
+      const venueSlug = ev.tenant?.slug;
+      const tenantName = ev.tenant?.name || "Local CYNKO";
       slides.push({
         id: `event-${ev.id}`,
         kind: "EVENT",
-        badge: ev.status === "ACTIVE" ? "EVENTO EN VIVO · LOCAL CYNKO" : "EVENTO CYNKO",
+        badge: ev.status === "ACTIVE" ? "EVENTO EN VIVO · LOCAL CYNKO" : "EVENTO AGENDADO · LOCAL CYNKO",
         title: ev.name,
-        subtitle: ev.description || `${ev.eventType} organizado por ${ev.tenant.name}`,
-        venueLabel: ev.locationName || ev.tenant.name,
+        subtitle: ev.description || `${ev.eventType} organizado por ${tenantName}`,
+        venueLabel: ev.locationName || tenantName,
         dateLabel: new Date(ev.startsAt).toLocaleDateString("es-PY", {
           weekday: "short",
           day: "numeric",
           month: "short",
         }),
         bannerUrl: ev.bannerUrl,
-        href: `/eventos/${ev.code}`,
-        ctaLabel: "Ver Entradas",
+        href: venueSlug ? `/guest?venue=${encodeURIComponent(venueSlug)}` : `/eventos/${ev.code}`,
+        ctaLabel: venueSlug ? "Ingresar al Local" : "Ver Entradas",
+        secondaryHref: venueSlug ? `/eventos/${ev.code}` : undefined,
+        secondaryLabel: venueSlug ? "Ver Entradas" : undefined,
       });
     }
 
@@ -1268,96 +1274,117 @@ export default function ClientSuperApp() {
               })}
             </div>
 
-            {/* CARRUSEL PRINCIPAL DESTACADO (Concursos CYNKO + Eventos de Locales + Eventos Patrocinados Pagos) */}
+            {/* CARRUSEL PRINCIPAL DESTACADO (Concursos CYNKO + Eventos Agendados de Locales + Eventos Patrocinados) */}
             {activeHeroSlide && (
               <section
                 onMouseEnter={() => setHeroPaused(true)}
                 onMouseLeave={() => setHeroPaused(false)}
-                className="relative rounded-3xl overflow-hidden border border-amber-400/35 bg-gradient-to-br from-zinc-900 via-purple-950/70 to-amber-950/50 shadow-2xl"
+                className="relative rounded-3xl overflow-hidden border border-amber-400/35 hover:border-amber-400/75 bg-gradient-to-br from-zinc-900 via-purple-950/70 to-amber-950/50 shadow-2xl transition-colors"
               >
-                {activeHeroSlide.bannerUrl && (
-                  <img
-                    src={activeHeroSlide.bannerUrl}
-                    alt={activeHeroSlide.title}
-                    className="absolute inset-0 w-full h-full object-cover opacity-35 transition-all duration-500"
-                  />
-                )}
-                <div className="relative z-10 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-black/75 via-black/45 to-transparent">
-                  <div className="space-y-2 max-w-xl">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
-                          activeHeroSlide.kind === "CONTEST"
-                            ? "bg-amber-400/20 border-amber-400/50 text-amber-300"
-                            : activeHeroSlide.kind === "PROMOTED"
-                            ? "bg-fuchsia-500/25 border-fuchsia-400/60 text-fuchsia-200"
-                            : "bg-emerald-500/20 border-emerald-400/50 text-emerald-200"
-                        }`}
-                      >
-                        {activeHeroSlide.kind === "CONTEST" ? (
-                          <Trophy className="w-3 h-3" />
-                        ) : activeHeroSlide.kind === "PROMOTED" ? (
-                          <Sparkles className="w-3 h-3" />
-                        ) : (
-                          <Ticket className="w-3 h-3" />
-                        )}
-                        <span>{activeHeroSlide.badge}</span>
-                      </span>
-                      {activeHeroSlide.dateLabel && (
-                        <span className="text-[11px] font-bold text-zinc-300 flex items-center gap-1">
-                          <Calendar className="w-3 h-3 text-amber-400" />
-                          <span>{activeHeroSlide.dateLabel}</span>
+                <div className="relative group">
+                  {activeHeroSlide.bannerUrl && (
+                    <img
+                      src={activeHeroSlide.bannerUrl}
+                      alt={activeHeroSlide.title}
+                      className="absolute inset-0 w-full h-full object-cover opacity-35 group-hover:opacity-45 group-hover:scale-[1.02] transition-all duration-500"
+                    />
+                  )}
+
+                  {/* Enlace estirado sobre todo el banner para acceso directo haciendo click en cualquier parte */}
+                  {activeHeroSlide.external ? (
+                    <a
+                      href={activeHeroSlide.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${activeHeroSlide.ctaLabel}: ${activeHeroSlide.title}`}
+                      className="absolute inset-0 z-10 cursor-pointer"
+                    />
+                  ) : (
+                    <Link
+                      href={activeHeroSlide.href}
+                      aria-label={`${activeHeroSlide.ctaLabel}: ${activeHeroSlide.title}`}
+                      className="absolute inset-0 z-10 cursor-pointer"
+                    />
+                  )}
+
+                  <div className="relative z-10 pointer-events-none p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-black/75 via-black/45 to-transparent">
+                    <div className="space-y-2 max-w-xl">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                            activeHeroSlide.kind === "CONTEST"
+                              ? "bg-amber-400/20 border-amber-400/50 text-amber-300"
+                              : activeHeroSlide.kind === "PROMOTED"
+                              ? "bg-fuchsia-500/25 border-fuchsia-400/60 text-fuchsia-200"
+                              : "bg-emerald-500/20 border-emerald-400/50 text-emerald-200"
+                          }`}
+                        >
+                          {activeHeroSlide.kind === "CONTEST" ? (
+                            <Trophy className="w-3 h-3" />
+                          ) : activeHeroSlide.kind === "PROMOTED" ? (
+                            <Sparkles className="w-3 h-3" />
+                          ) : (
+                            <Ticket className="w-3 h-3" />
+                          )}
+                          <span>{activeHeroSlide.badge}</span>
                         </span>
-                      )}
+                        {activeHeroSlide.dateLabel && (
+                          <span className="text-[11px] font-bold text-zinc-300 flex items-center gap-1">
+                            <Calendar className="w-3 h-3 text-amber-400" />
+                            <span>{activeHeroSlide.dateLabel}</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <h2 className="text-xl sm:text-2xl font-black text-white leading-tight group-hover:text-amber-200 transition-colors">
+                        {activeHeroSlide.title}
+                      </h2>
+                      <p className="text-xs sm:text-sm text-zinc-200 line-clamp-2">
+                        {activeHeroSlide.subtitle}
+                      </p>
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200">
+                        <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                        <span>{activeHeroSlide.venueLabel}</span>
+                      </div>
                     </div>
 
-                    <h2 className="text-xl sm:text-2xl font-black text-white leading-tight">
-                      {activeHeroSlide.title}
-                    </h2>
-                    <p className="text-xs sm:text-sm text-zinc-200 line-clamp-2">
-                      {activeHeroSlide.subtitle}
-                    </p>
-                    <div className="flex items-center gap-1.5 text-xs font-bold text-amber-200">
-                      <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                      <span>{activeHeroSlide.venueLabel}</span>
+                    <div className="flex flex-wrap sm:flex-col items-center sm:items-end gap-2 shrink-0">
+                      <span className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-fuchsia-500 group-hover:from-amber-300 group-hover:to-fuchsia-400 text-black font-black text-xs inline-flex items-center gap-2 shadow-lg transition-all">
+                        <span>{activeHeroSlide.ctaLabel}</span>
+                        {activeHeroSlide.external ? (
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        ) : (
+                          <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                        )}
+                      </span>
+
+                      <div className="relative z-20 pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+                        {activeHeroSlide.secondaryHref && activeHeroSlide.secondaryLabel && (
+                          <Link
+                            href={activeHeroSlide.secondaryHref}
+                            className="px-3.5 py-2 rounded-xl bg-black/65 hover:bg-black/85 border border-white/20 text-amber-200 hover:text-white text-[11px] font-bold inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <Ticket className="w-3.5 h-3.5 text-fuchsia-400" />
+                            <span>{activeHeroSlide.secondaryLabel}</span>
+                          </Link>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={handleRequestPromoteEvent}
+                          className="px-3.5 py-2 rounded-xl bg-black/60 hover:bg-black/80 border border-white/20 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                        >
+                          <Megaphone className="w-3.5 h-3.5 text-amber-400" />
+                          <span>¿Tienes un evento? Publícalo aquí</span>
+                        </button>
+                      </div>
                     </div>
-                  </div>
-
-                  <div className="flex flex-wrap sm:flex-col items-center sm:items-end gap-2.5 shrink-0">
-                    {activeHeroSlide.external ? (
-                      <a
-                        href={activeHeroSlide.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-fuchsia-500 hover:from-amber-300 hover:to-fuchsia-400 text-black font-black text-xs inline-flex items-center gap-2 shadow-lg transition-all"
-                      >
-                        <span>{activeHeroSlide.ctaLabel}</span>
-                        <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    ) : (
-                      <Link
-                        href={activeHeroSlide.href}
-                        className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-fuchsia-500 hover:from-amber-300 hover:to-fuchsia-400 text-black font-black text-xs inline-flex items-center gap-2 shadow-lg transition-all"
-                      >
-                        <span>{activeHeroSlide.ctaLabel}</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </Link>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={handleRequestPromoteEvent}
-                      className="px-3.5 py-2 rounded-xl bg-black/60 hover:bg-black/80 border border-white/20 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
-                    >
-                      <Megaphone className="w-3.5 h-3.5 text-amber-400" />
-                      <span>¿Tienes un evento? Publícalo aquí</span>
-                    </button>
                   </div>
                 </div>
 
                 {/* Controles del Carrusel Principal */}
                 {featuredSlides.length > 1 && (
-                  <div className="relative z-10 px-5 pb-3.5 pt-1 flex items-center justify-between gap-3 bg-black/40 border-t border-white/10">
+                  <div className="relative z-20 px-5 pb-3.5 pt-1 flex items-center justify-between gap-3 bg-black/40 border-t border-white/10">
                     <div className="flex items-center gap-1.5">
                       {featuredSlides.map((slide, idx) => (
                         <button
