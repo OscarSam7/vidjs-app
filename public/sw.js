@@ -40,6 +40,23 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// Mensajes desde la app para aplicar actualización inmediata y limpiar caches previos
+self.addEventListener("message", (event) => {
+  if (!event.data || typeof event.data !== "object") return;
+
+  if (event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+
+  if (event.data.type === "CLEAR_CACHES") {
+    event.waitUntil(
+      caches.keys().then((cacheNames) =>
+        Promise.all(cacheNames.map((name) => caches.delete(name)))
+      )
+    );
+  }
+});
+
 // Interceptor de Peticiones Fetch
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
