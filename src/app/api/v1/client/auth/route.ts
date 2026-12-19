@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import crypto from "crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { hashPassword, verifyPassword, dummyVerifyPassword } from "@/lib/auth/password";
@@ -14,6 +15,14 @@ import {
 } from "@/lib/client/client-auth";
 import { getClientIp, rateLimit } from "@/lib/security/rate-limit";
 import { sanitizeText } from "@/lib/security/sanitize";
+import { sendEmail } from "@/lib/email/mailer";
+import {
+  verifyGoogleIdToken,
+  signClientPinChallenge,
+  verifyClientPinChallenge,
+} from "@/lib/auth/google";
+
+const CLIENT_GPIN_COOKIE = "cynko_client_gpin";
 
 const registerSchema = z.object({
   action: z.literal("register"),
@@ -32,6 +41,14 @@ const loginSchema = z.object({
 
 const logoutSchema = z.object({
   action: z.literal("logout"),
+});
+
+const googleClientSchema = z.object({
+  action: z.literal("google"),
+  credential: z.string().optional(),
+  email: z.string().email("Correo electrónico inválido").optional(),
+  pin: z.string().optional(),
+  requestPin: z.boolean().optional(),
 });
 
 async function buildClientProfile(clientId: string) {
@@ -278,6 +295,150 @@ export async function POST(req: NextRequest) {
         client: profile,
         welcomeBonus: welcomePoints,
       });
+    }
+
+    // GOOGLE / GMAIL LOGIN PARA CLIENTE REGISTRADO
+    if (body?.action === "google") {
+      const parsed = googleClientSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message || "Datos inválidos" },
+          { status: 400 }
+        );
+      }
+
+      const { credential, email: rawEmail, pin, requestPin } = parsed.data;
+      let targetEmail: string | null = null;
+      let googleName: string | null = null;
+      let isGoogleVerified = false;
+
+      if (credential) {
+        const verified = await verifyGoogleIdToken(credential);
+        if (!verified.ok) {
+          return NextResponse.json({ error: verified.error }, { status: verified.status });
+        }
+        targetEmail = verified.user.email;
+        googleName = verified.user.name;
+        isGoogleVerified = true;
+      } else if (rawEmail) {
+        targetEmail = sanitizeText(rawEmail).toLowerCase().trim();
+      }
+
+      if (!targetEmail) {
+        return NextResponse.json(
+          { error: "Se requiere una credencial de Google o un correo de Gmail." },
+          { status: 400 }
+        );
+      }
+
+      const client = await prisma.clientMember.findUnique({
+        where: { email: targetEmail },
+      });
+
+      if (!client) {
+        return NextResponse.json({
+          success: false,
+          notRegistered: true,
+          email: targetEmail,
+          name: googleName,
+          message: `El correo ${targetEmail} aún no está registrado en CYNKO. Completa tu registro gratis y luego podrás ingresar con Google.`,
+        });
+      }
+
+      if (client.status !== "ACTIVE") {
+        return NextResponse.json({ error: "Esta cuenta se encuentra suspendida" }, { status: 403 });
+      }
+
+      let clearChallengeCookie = false;
+
+      if (!isGoogleVerified) {
+        if (requestPin) {
+          const randomPin = crypto.randomInt(100000, 999999).toString();
+          const challengeJwt = await signClientPinChallenge(client.id, client.email, randomPin);
+
+          const mailResult = await sendEmail({
+            to: client.email,
+            subject: `🔐 Tu código de acceso CYNKO: ${randomPin}`,
+            html: `
+              <div style="font-family:sans-serif;background:#09090b;color:#fff;padding:24px;border-radius:16px;max-width:480px;margin:0 auto;">
+                <h2 style="color:#fbbf24;margin-top:0;">CYNKO Club</h2>
+                <p>Hola <strong>${client.name}</strong>, tu código de acceso rápido con Gmail es:</p>
+                <div style="font-size:32px;font-family:monospace;font-weight:bold;letter-spacing:6px;color:#e879f9;background:#18181b;padding:16px;border-radius:12px;text-align:center;margin:20px 0;">
+                  ${randomPin}
+                </div>
+                <p style="font-size:12px;color:#71717a;">Válido por 15 minutos. Si tú no lo solicitaste, ignora este mensaje.</p>
+              </div>
+            `,
+            text: `Hola ${client.name}, tu código de acceso rápido a CYNKO Club es: ${randomPin} (válido por 15 minutos).`,
+          });
+
+          if (!mailResult.sent) {
+            return NextResponse.json(
+              {
+                error:
+                  mailResult.provider === "none"
+                    ? "El envío de correos aún no está configurado en el servidor (Gmail SMTP / Resend)."
+                    : `No se pudo enviar el código a tu correo (${mailResult.error || "error de envío"}).`,
+              },
+              { status: 503 }
+            );
+          }
+
+          const res = NextResponse.json({
+            success: true,
+            pinSent: true,
+            email: client.email,
+            message: `Enviamos un código de 6 dígitos a ${client.email}.`,
+          });
+          res.cookies.set(CLIENT_GPIN_COOKIE, challengeJwt, {
+            httpOnly: true,
+            sameSite: "lax",
+            secure: process.env.NODE_ENV === "production",
+            path: "/",
+            maxAge: 15 * 60,
+          });
+          return res;
+        }
+
+        if (pin) {
+          const challengeToken = req.cookies.get(CLIENT_GPIN_COOKIE)?.value;
+          if (!challengeToken) {
+            return NextResponse.json(
+              { error: "La sesión del código expiró. Solicita un código nuevo." },
+              { status: 400 }
+            );
+          }
+          const check = await verifyClientPinChallenge(challengeToken, client.email, pin);
+          if (!check.valid || check.clientId !== client.id) {
+            return NextResponse.json(
+              { error: "Código incorrecto o expirado. Solicita uno nuevo." },
+              { status: 400 }
+            );
+          }
+          clearChallengeCookie = true;
+        } else {
+          return NextResponse.json(
+            { error: "Se requiere verificar la credencial de Google o el código de acceso." },
+            { status: 400 }
+          );
+        }
+      }
+
+      const token = await signClientToken({
+        sub: client.id,
+        email: client.email,
+        name: client.name,
+        cynkoCode: client.cynkoCode,
+        type: "CLIENT_MEMBER",
+      });
+      await setClientSessionCookie(token);
+
+      const profile = await buildClientProfile(client.id);
+      const res = NextResponse.json({ success: true, client: profile });
+      if (clearChallengeCookie) {
+        res.cookies.delete(CLIENT_GPIN_COOKIE);
+      }
+      return res;
     }
 
     return NextResponse.json({ error: "Acción no válida" }, { status: 400 });

@@ -65,6 +65,7 @@ const DevicePairModal = dynamic(
 );
 import { EditPromotedEventModal, type MyPromotedSubmission } from "@/components/client/EditPromotedEventModal";
 import { PromotedEventFinancePanel } from "@/components/client/PromotedEventFinancePanel";
+import { GoogleAuthButton } from "@/components/auth/GoogleAuthButton";
 
 interface ClientProfile {
   id: string;
@@ -550,6 +551,76 @@ export default function ClientSuperApp() {
     showToast("info", "Sesión de cliente cerrada.");
   };
 
+  const handleClientGoogleCredential = async (credential: string) => {
+    setAuthError(null);
+    setAuthSubmitting(true);
+    try {
+      const res = await fetch("/api/v1/client/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "google", credential }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        if (data.notRegistered) {
+          setAuthMode("register");
+          if (data.email) setAuthEmail(data.email);
+          if (data.name && !authName) setAuthName(data.name);
+          setAuthError(
+            `El correo ${data.email} aún no está registrado. Completa tu registro gratis (+100 pts) y luego podrás entrar con Google.`
+          );
+          return;
+        }
+        throw new Error(data.error || "No se pudo iniciar sesión con Google");
+      }
+      setClient(data.client);
+      showToast("success", `¡Hola de nuevo, ${data.client.name}!`);
+    } catch (err: unknown) {
+      setAuthError(err instanceof Error ? err.message : "Error autenticando con Google");
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleClientRequestGmailPin = async (
+    targetEmail: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const res = await fetch("/api/v1/client/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "google", email: targetEmail, requestPin: true }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      if (data.notRegistered) {
+        return {
+          ok: false,
+          error: `El correo ${data.email} aún no está registrado en CYNKO.`,
+        };
+      }
+      return { ok: false, error: data.error || "No se pudo enviar el código" };
+    }
+    return { ok: true };
+  };
+
+  const handleClientVerifyGmailPin = async (
+    targetEmail: string,
+    pin: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const res = await fetch("/api/v1/client/auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "google", email: targetEmail, pin }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      return { ok: false, error: data.error || "Código inválido o expirado" };
+    }
+    setClient(data.client);
+    showToast("success", `¡Hola de nuevo, ${data.client.name}!`);
+    return { ok: true };
+  };
+
   const handleRedeem = async (rewardId: string) => {
     if (!client) {
       setActiveTab("club");
@@ -752,6 +823,28 @@ export default function ClientSuperApp() {
         >
           Ya tengo cuenta
         </button>
+      </div>
+
+      {/* Acceso rápido con Google para clientes ya registrados */}
+      <div className="space-y-3">
+        <GoogleAuthButton
+          label="Ingresar con Google / Gmail"
+          disabled={authSubmitting}
+          initialEmail={authEmail}
+          modalTitle="Ingresar con tu cuenta Google"
+          modalSubtitle="Accede directo a tu cuenta CYNKO Club registrada"
+          confirmButtonLabel="Confirmar e Ingresar"
+          onCredential={handleClientGoogleCredential}
+          onRequestGmailPin={handleClientRequestGmailPin}
+          onVerifyGmailPin={handleClientVerifyGmailPin}
+        />
+
+        <div className="relative flex items-center justify-center">
+          <div className="w-full border-t border-zinc-800" />
+          <span className="absolute px-3 bg-zinc-900 text-[10px] text-zinc-500 uppercase tracking-widest font-mono">
+            {authMode === "register" ? "o regístrate gratis" : "o con contraseña"}
+          </span>
+        </div>
       </div>
 
       {authError && (

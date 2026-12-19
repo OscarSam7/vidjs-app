@@ -7,6 +7,7 @@ import { setSessionCookie } from "@/lib/auth/cookies";
 import { Role } from "@/lib/rbac/permissions";
 import { getClientIp, rateLimit } from "@/lib/security/rate-limit";
 import { sendEmail } from "@/lib/email/mailer";
+import { verifyGoogleIdToken } from "@/lib/auth/google";
 
 const googleSchema = z.object({
   credential: z.string().optional(), // Google ID Token de Google Identity Services
@@ -35,35 +36,16 @@ export async function POST(req: NextRequest) {
 
     // 1. Validar Credencial Oficial de Google (Google One Tap / GIS)
     if (credential) {
-      try {
-        const verifyRes = await fetch(
-          `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`
-        );
-        if (!verifyRes.ok) {
-          return NextResponse.json(
-            { error: "El token de Google es inválido o ha expirado." },
-            { status: 400 }
-          );
-        }
-
-        const tokenInfo = await verifyRes.json();
-        if (tokenInfo.email_verified === "true" || tokenInfo.email_verified === true) {
-          targetEmail = tokenInfo.email.toLowerCase().trim();
-          googleName = tokenInfo.name || tokenInfo.given_name || "Usuario Google";
-          isGoogleVerified = true;
-        } else {
-          return NextResponse.json(
-            { error: "El correo de Google no se encuentra verificado." },
-            { status: 400 }
-          );
-        }
-      } catch (err) {
-        console.error("[GOOGLE_TOKEN_VERIFY_ERROR]", err);
+      const verified = await verifyGoogleIdToken(credential);
+      if (!verified.ok) {
         return NextResponse.json(
-          { error: "No se pudo comunicar con los servidores de autenticación de Google." },
-          { status: 502 }
+          { error: verified.error },
+          { status: verified.status }
         );
       }
+      targetEmail = verified.user.email;
+      googleName = verified.user.name;
+      isGoogleVerified = true;
     } else if (rawEmail) {
       targetEmail = rawEmail.toLowerCase().trim();
     }
