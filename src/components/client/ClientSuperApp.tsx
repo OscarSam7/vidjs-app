@@ -1141,7 +1141,10 @@ export default function ClientSuperApp() {
           return (
           <div className="space-y-5">
             {/* Hero Premium de la Super App + Buscador Global */}
-            <div className="rounded-[28px] bg-gradient-to-br from-[#170f28] via-[#0c0c15] to-[#17111a] border border-white/[0.09] p-4 sm:p-6 shadow-[0_20px_60px_rgba(0,0,0,0.65)] relative overflow-hidden">
+            <div
+              data-surface="dark"
+              className="hero-primary-surface rounded-[28px] bg-gradient-to-br from-[#170f28] via-[#0c0c15] to-[#17111a] border border-white/[0.12] p-4 sm:p-6 shadow-[0_20px_60px_rgba(0,0,0,0.65)] relative overflow-hidden"
+            >
               {/* Ambient Luxury Glows */}
               <div className="pointer-events-none absolute -top-24 -right-20 w-64 h-64 rounded-full bg-fuchsia-600/20 blur-3xl" />
               <div className="pointer-events-none absolute -bottom-24 -left-16 w-56 h-56 rounded-full bg-amber-500/15 blur-3xl" />
@@ -1150,37 +1153,37 @@ export default function ClientSuperApp() {
               <div className="space-y-4 relative z-10">
                 {/* Eyebrow + Título */}
                 <div className="space-y-2">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/10 border border-amber-400/30 text-amber-300 text-[10px] font-black uppercase tracking-[0.14em] backdrop-blur-md">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/40 text-amber-200 text-[10px] font-black uppercase tracking-[0.14em] backdrop-blur-md">
                     <Flame className="w-3 h-3 text-amber-400" />
                     <span>Tu noche en una sola app</span>
                   </span>
                   <h1 className="text-[22px] sm:text-3xl font-black tracking-tight leading-[1.15] text-white">
                     Locales, Eventos, Entradas,{" "}
-                    <span className="bg-gradient-to-r from-fuchsia-300 via-amber-200 to-amber-400 bg-clip-text text-transparent">
+                    <span className="bg-gradient-to-r from-fuchsia-300 via-amber-200 to-amber-300 bg-clip-text text-transparent">
                       Cabinas DJ y Puntos VIP
                     </span>
                   </h1>
-                  <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed max-w-2xl">
+                  <p className="text-xs sm:text-sm text-zinc-200 leading-relaxed max-w-2xl">
                     Reserva mesas o camarotes VIP, conseguí entradas QR, mezclá en tu{" "}
-                    <span className="text-amber-300 font-semibold">Cabina DJ (A &amp; B)</span> y sumá puntos en tus locales favoritos.
+                    <span className="text-amber-300 font-bold">Cabina DJ (A &amp; B)</span> y sumá puntos en tus locales favoritos.
                   </p>
                 </div>
 
                 {/* Buscador Glass Unificado (arriba para acceso inmediato) */}
                 <div className="relative group">
-                  <Search className="w-4 h-4 text-zinc-400 group-focus-within:text-amber-300 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-zinc-400 hero-input-icon group-focus-within:text-amber-500 transition-colors absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     value={exploreSearch}
                     onChange={(e) => setExploreSearch(e.target.value)}
                     placeholder="Buscar locales, eventos, karaoke, camarotes..."
-                    className="w-full pl-10 pr-9 py-2.5 sm:py-3 rounded-2xl bg-black/55 backdrop-blur-md border border-white/12 focus:border-amber-400/70 focus:ring-2 focus:ring-amber-400/15 text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none transition-all shadow-inner"
+                    className="w-full pl-10 pr-9 py-2.5 sm:py-3 rounded-2xl bg-black/55 backdrop-blur-md border border-white/15 focus:border-amber-400/70 focus:ring-2 focus:ring-amber-400/20 text-xs sm:text-sm text-white placeholder:text-zinc-400 focus:outline-none transition-all shadow-inner"
                   />
                   {exploreSearch && (
                     <button
                       type="button"
                       onClick={() => setExploreSearch("")}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+                      className="hero-input-icon absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
                       aria-label="Limpiar búsqueda"
                     >
                       <X className="w-4 h-4" />
@@ -1199,16 +1202,16 @@ export default function ClientSuperApp() {
                     }}
                     className={`group p-3 rounded-2xl border backdrop-blur-md transition-all text-left flex items-center gap-2.5 cursor-pointer active:scale-[0.98] ${
                       exploreCategory === "LOCALES"
-                        ? "bg-purple-600/25 border-purple-400/70 text-white shadow-[0_0_20px_rgba(168,85,247,0.22)]"
-                        : "bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] hover:border-purple-400/40 text-zinc-200"
+                        ? "bg-purple-600/25 border-purple-400/75 text-white shadow-[0_0_20px_rgba(168,85,247,0.28)]"
+                        : "bg-white/[0.07] hover:bg-white/[0.12] border-white/[0.15] hover:border-purple-400/50 text-white"
                     }`}
                   >
-                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-purple-500/25 to-indigo-500/15 border border-purple-400/30 flex items-center justify-center text-purple-300 shrink-0 group-hover:scale-105 transition-transform">
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-purple-500/30 to-indigo-500/20 border border-purple-400/40 flex items-center justify-center text-purple-300 shrink-0 group-hover:scale-105 transition-transform">
                       <Store className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
                       <span className="text-xs font-extrabold text-white block truncate">Locales</span>
-                      <span className="text-[10px] text-zinc-400 block truncate">Bares &amp; Discos</span>
+                      <span className="text-[10px] text-zinc-300 block truncate">Bares &amp; Discos</span>
                     </div>
                   </button>
 
@@ -1221,16 +1224,16 @@ export default function ClientSuperApp() {
                     }}
                     className={`group p-3 rounded-2xl border backdrop-blur-md transition-all text-left flex items-center gap-2.5 cursor-pointer active:scale-[0.98] ${
                       exploreCategory === "EVENTOS"
-                        ? "bg-fuchsia-600/25 border-fuchsia-400/70 text-white shadow-[0_0_20px_rgba(217,70,239,0.25)]"
-                        : "bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] hover:border-fuchsia-400/40 text-zinc-200"
+                        ? "bg-fuchsia-600/25 border-fuchsia-400/75 text-white shadow-[0_0_20px_rgba(217,70,239,0.28)]"
+                        : "bg-white/[0.07] hover:bg-white/[0.12] border-white/[0.15] hover:border-fuchsia-400/50 text-white"
                     }`}
                   >
-                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-fuchsia-500/25 to-pink-500/15 border border-fuchsia-400/30 flex items-center justify-center text-fuchsia-300 shrink-0 group-hover:scale-105 transition-transform">
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-fuchsia-500/30 to-pink-500/20 border border-fuchsia-400/40 flex items-center justify-center text-fuchsia-300 shrink-0 group-hover:scale-105 transition-transform">
                       <Sparkles className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
                       <span className="text-xs font-extrabold text-white block truncate">Eventos</span>
-                      <span className="text-[10px] text-zinc-400 block truncate">Fiestas en vivo</span>
+                      <span className="text-[10px] text-zinc-300 block truncate">Fiestas en vivo</span>
                     </div>
                   </button>
 
@@ -1241,14 +1244,14 @@ export default function ClientSuperApp() {
                       const el = document.getElementById("section-eventos");
                       el?.scrollIntoView({ behavior: "smooth" });
                     }}
-                    className="group p-3 rounded-2xl border backdrop-blur-md transition-all text-left flex items-center gap-2.5 cursor-pointer active:scale-[0.98] bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] hover:border-pink-400/40 text-zinc-200"
+                    className="group p-3 rounded-2xl border backdrop-blur-md transition-all text-left flex items-center gap-2.5 cursor-pointer active:scale-[0.98] bg-white/[0.07] hover:bg-white/[0.12] border-white/[0.15] hover:border-pink-400/50 text-white"
                   >
-                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-pink-500/25 to-rose-500/15 border border-pink-400/30 flex items-center justify-center text-pink-300 shrink-0 group-hover:scale-105 transition-transform">
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-pink-500/30 to-rose-500/20 border border-pink-400/40 flex items-center justify-center text-pink-300 shrink-0 group-hover:scale-105 transition-transform">
                       <Ticket className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
                       <span className="text-xs font-extrabold text-white block truncate">Entradas</span>
-                      <span className="text-[10px] text-zinc-400 block truncate">Pases con QR</span>
+                      <span className="text-[10px] text-zinc-300 block truncate">Pases con QR</span>
                     </div>
                   </button>
 
@@ -1257,16 +1260,16 @@ export default function ClientSuperApp() {
                     onClick={() => setActiveTab("dj")}
                     className={`group p-3 rounded-2xl border backdrop-blur-md transition-all text-left flex items-center gap-2.5 cursor-pointer active:scale-[0.98] ${
                       activeTab === "dj"
-                        ? "bg-amber-500/25 border-amber-400/70 text-white shadow-[0_0_20px_rgba(245,158,11,0.22)]"
-                        : "bg-white/[0.03] hover:bg-white/[0.06] border-white/[0.08] hover:border-amber-400/40 text-zinc-200"
+                        ? "bg-amber-500/25 border-amber-400/75 text-white shadow-[0_0_20px_rgba(245,158,11,0.28)]"
+                        : "bg-white/[0.07] hover:bg-white/[0.12] border-white/[0.15] hover:border-amber-400/50 text-white"
                     }`}
                   >
-                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500/25 to-orange-500/15 border border-amber-400/30 flex items-center justify-center text-amber-300 shrink-0 group-hover:scale-105 transition-transform">
+                    <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500/30 to-orange-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0 group-hover:scale-105 transition-transform">
                       <Headphones className="w-4 h-4" />
                     </div>
                     <div className="min-w-0">
                       <span className="text-xs font-extrabold text-white block truncate">Cabinas DJ</span>
-                      <span className="text-[10px] text-zinc-400 block truncate">Bandeja A &amp; B</span>
+                      <span className="text-[10px] text-zinc-300 block truncate">Bandeja A &amp; B</span>
                     </div>
                   </button>
 
@@ -1275,20 +1278,20 @@ export default function ClientSuperApp() {
                     onClick={() => setActiveTab("club")}
                     className={`col-span-2 sm:col-span-1 group p-3 rounded-2xl border backdrop-blur-md transition-all text-left flex items-center justify-between sm:justify-start gap-2.5 cursor-pointer active:scale-[0.98] ${
                       activeTab === "club"
-                        ? "bg-gradient-to-r from-amber-500/25 to-yellow-500/15 border-amber-300/70 text-white shadow-[0_0_20px_rgba(251,191,36,0.22)]"
-                        : "bg-gradient-to-r from-amber-500/[0.08] via-white/[0.03] to-transparent hover:from-amber-500/15 border-amber-400/25 hover:border-amber-400/50 text-zinc-200"
+                        ? "bg-gradient-to-r from-amber-500/30 to-yellow-500/20 border-amber-300/80 text-white shadow-[0_0_20px_rgba(251,191,36,0.25)]"
+                        : "bg-gradient-to-r from-amber-500/[0.12] via-white/[0.06] to-white/[0.04] hover:from-amber-500/20 border-amber-400/35 hover:border-amber-400/65 text-white"
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400/25 to-yellow-500/15 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0 group-hover:scale-105 transition-transform">
+                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400/30 to-yellow-500/20 border border-amber-400/45 flex items-center justify-center text-amber-300 shrink-0 group-hover:scale-105 transition-transform">
                         <Crown className="w-4 h-4" />
                       </div>
                       <div className="min-w-0">
                         <span className="text-xs font-extrabold text-white block truncate">Puntos VIP</span>
-                        <span className="text-[10px] text-amber-300/85 block truncate">CYNKO Club &amp; Premios</span>
+                        <span className="text-[10px] text-amber-200 block truncate">CYNKO Club &amp; Premios</span>
                       </div>
                     </div>
-                    <ChevronRight className="w-4 h-4 text-amber-300/70 sm:hidden shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-amber-300 sm:hidden shrink-0" />
                   </button>
                 </div>
 
@@ -1309,7 +1312,7 @@ export default function ClientSuperApp() {
 
                   <Link
                     href="/guest?connect=1"
-                    className="px-3 py-2.5 rounded-xl bg-cyan-500/12 hover:bg-cyan-500/20 border border-cyan-400/35 text-cyan-200 hover:text-white text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
+                    className="px-3 py-2.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/55 text-cyan-100 hover:text-white text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all"
                   >
                     <QrCode className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
                     <span className="truncate">Mesa QR Local</span>
@@ -1318,7 +1321,7 @@ export default function ClientSuperApp() {
                   <button
                     type="button"
                     onClick={() => setActiveTab("dj")}
-                    className="px-3 py-2.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/12 text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all"
+                    className="px-3 py-2.5 rounded-xl bg-white/[0.1] hover:bg-white/[0.18] border border-white/25 text-white text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all"
                   >
                     <Headphones className="w-3.5 h-3.5 text-fuchsia-300 shrink-0" />
                     <span className="truncate">Cabina DJ</span>
@@ -1327,7 +1330,7 @@ export default function ClientSuperApp() {
                   <button
                     type="button"
                     onClick={handleRequestPromoteEvent}
-                    className="px-3 py-2.5 rounded-xl bg-amber-400/12 hover:bg-amber-400/20 border border-amber-400/35 text-amber-200 hover:text-amber-100 text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all"
+                    className="px-3 py-2.5 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-400/55 text-amber-100 hover:text-white text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all"
                   >
                     <Megaphone className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                     <span className="truncate">+ Publicar Evento</span>
@@ -1358,7 +1361,7 @@ export default function ClientSuperApp() {
                     className={`px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap shrink-0 border transition-all cursor-pointer active:scale-95 ${
                       active
                         ? "bg-gradient-to-r from-purple-600 to-fuchsia-600 text-white border-fuchsia-400/70 shadow-[0_0_16px_rgba(192,38,211,0.35)] font-black"
-                        : "bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 border-white/[0.08] hover:text-white"
+                        : "bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border-zinc-700/80 hover:text-white"
                     }`}
                   >
                     {cat.label}
@@ -1370,9 +1373,10 @@ export default function ClientSuperApp() {
             {/* CARRUSEL PRINCIPAL DESTACADO (Concursos CYNKO + Eventos Agendados de Locales + Eventos Patrocinados) */}
             {activeHeroSlide && (
               <section
+                data-surface="dark"
                 onMouseEnter={() => setHeroPaused(true)}
                 onMouseLeave={() => setHeroPaused(false)}
-                className="relative rounded-3xl overflow-hidden border border-amber-400/35 hover:border-amber-400/75 bg-gradient-to-br from-zinc-900 via-purple-950/70 to-amber-950/50 shadow-2xl transition-colors"
+                className="hero-carousel-surface relative rounded-3xl overflow-hidden border border-amber-400/45 hover:border-amber-400/80 bg-[#120b24] bg-gradient-to-br from-zinc-900 via-purple-950/75 to-amber-950/55 shadow-2xl transition-colors"
               >
                 <div className="relative group">
                   {activeHeroSlide.bannerUrl && (
@@ -1400,7 +1404,7 @@ export default function ClientSuperApp() {
                     />
                   )}
 
-                  <div className="relative z-10 pointer-events-none p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-black/75 via-black/45 to-transparent">
+                  <div className="hero-scrim relative z-10 pointer-events-none p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-black/85 via-black/60 to-black/35">
                     <div className="space-y-2 max-w-xl">
                       <div className="flex flex-wrap items-center gap-2">
                         <span
@@ -1477,7 +1481,7 @@ export default function ClientSuperApp() {
 
                 {/* Controles del Carrusel Principal */}
                 {featuredSlides.length > 1 && (
-                  <div className="relative z-20 px-5 pb-3.5 pt-1 flex items-center justify-between gap-3 bg-black/40 border-t border-white/10">
+                  <div className="hero-controls-bar relative z-20 px-5 pb-3.5 pt-2 flex items-center justify-between gap-3 bg-black/55 border-t border-white/10">
                     <div className="flex items-center gap-1.5">
                       {featuredSlides.map((slide, idx) => (
                         <button
@@ -1819,7 +1823,10 @@ export default function ClientSuperApp() {
                           rel={isExternal ? "noopener noreferrer" : undefined}
                           className="group min-w-[270px] sm:min-w-[305px] max-w-[320px] shrink-0 snap-start rounded-2xl bg-zinc-900/80 border border-amber-400/50 hover:border-amber-300 overflow-hidden transition-all flex flex-col shadow-lg"
                         >
-                          <div className="h-28 bg-gradient-to-br from-amber-950/70 via-zinc-900 to-fuchsia-950/60 relative p-3 flex flex-col justify-between">
+                          <div
+                            data-surface="dark"
+                            className="event-cover-surface h-28 bg-gradient-to-br from-amber-950/80 via-zinc-900 to-fuchsia-950/70 relative p-3 flex flex-col justify-between"
+                          >
                             {p.bannerUrl && (
                               <img
                                 src={p.bannerUrl}
@@ -1880,7 +1887,10 @@ export default function ClientSuperApp() {
                         href={`/eventos/${ev.code}`}
                         className="group min-w-[270px] sm:min-w-[305px] max-w-[320px] shrink-0 snap-start rounded-2xl bg-zinc-900/80 border border-zinc-800 hover:border-fuchsia-500/60 overflow-hidden transition-all flex flex-col shadow-lg"
                       >
-                        <div className="h-28 bg-gradient-to-br from-purple-950 via-zinc-900 to-amber-950/60 relative p-3 flex flex-col justify-between">
+                        <div
+                          data-surface="dark"
+                          className="event-cover-surface h-28 bg-gradient-to-br from-purple-950 via-zinc-900 to-amber-950/70 relative p-3 flex flex-col justify-between"
+                        >
                           {ev.bannerUrl && (
                             <img
                               src={ev.bannerUrl}
@@ -2040,7 +2050,8 @@ export default function ClientSuperApp() {
               <>
                 {/* TARJETA PASAPORTE VIP CON QR CYNKO ID */}
                 <div
-                  className={`rounded-3xl bg-gradient-to-br ${
+                  data-surface="dark"
+                  className={`vip-passport-surface rounded-3xl bg-gradient-to-br ${
                     (TIER_STYLES[client.tier] || TIER_STYLES.BRONCE).card
                   } border p-5 sm:p-6 shadow-2xl`}
                 >
@@ -2422,8 +2433,8 @@ export default function ClientSuperApp() {
             onClick={() => setActiveTab("explore")}
             className={`relative py-1.5 rounded-2xl flex flex-col items-center gap-0.5 text-[10px] font-black transition-all cursor-pointer ${
               activeTab === "explore"
-                ? "text-amber-300 bg-amber-400/12 border border-amber-400/25"
-                : "text-zinc-400 hover:text-white border border-transparent"
+                ? "text-amber-300 bg-amber-400/15 border border-amber-400/35"
+                : "text-zinc-300 hover:text-white border border-transparent"
             }`}
           >
             <Compass className="w-5 h-5" />
@@ -2432,7 +2443,7 @@ export default function ClientSuperApp() {
 
           <Link
             href="/guest?connect=1"
-            className="py-1.5 rounded-2xl flex flex-col items-center gap-0.5 text-[10px] font-bold text-zinc-400 hover:text-cyan-300 border border-transparent transition-all"
+            className="py-1.5 rounded-2xl flex flex-col items-center gap-0.5 text-[10px] font-bold text-zinc-300 hover:text-cyan-300 border border-transparent transition-all"
           >
             <QrCode className="w-5 h-5" />
             <span>Mi Mesa</span>
@@ -2443,8 +2454,8 @@ export default function ClientSuperApp() {
             onClick={() => setActiveTab("dj")}
             className={`relative py-1.5 rounded-2xl flex flex-col items-center gap-0.5 text-[10px] font-black transition-all cursor-pointer ${
               activeTab === "dj"
-                ? "text-fuchsia-300 bg-fuchsia-500/15 border border-fuchsia-400/30"
-                : "text-zinc-400 hover:text-white border border-transparent"
+                ? "text-fuchsia-300 bg-fuchsia-500/15 border border-fuchsia-400/35"
+                : "text-zinc-300 hover:text-white border border-transparent"
             }`}
           >
             <Headphones className="w-5 h-5" />
@@ -2457,8 +2468,8 @@ export default function ClientSuperApp() {
               onClick={() => setActiveTab("club")}
               className={`relative py-1.5 rounded-2xl flex flex-col items-center gap-0.5 text-[10px] font-black transition-all cursor-pointer ${
                 activeTab === "club"
-                  ? "text-amber-300 bg-amber-400/12 border border-amber-400/25"
-                  : "text-zinc-400 hover:text-white border border-transparent"
+                  ? "text-amber-300 bg-amber-400/15 border border-amber-400/35"
+                  : "text-zinc-300 hover:text-white border border-transparent"
               }`}
             >
               <Crown className="w-5 h-5" />
