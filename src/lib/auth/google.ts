@@ -116,3 +116,60 @@ export async function verifyClientPinChallenge(
     return { valid: false };
   }
 }
+
+export function hashPasswordSignature(passwordHash: string): string {
+  return crypto.createHash("sha256").update(passwordHash).digest("hex").slice(0, 16);
+}
+
+export async function signClientResetChallenge(
+  clientId: string,
+  email: string,
+  code: string,
+  passwordHash: string
+): Promise<string> {
+  const codeHash = hashEmailPin(email, code);
+  const pwdSig = hashPasswordSignature(passwordHash);
+  return new SignJWT({
+    sub: clientId,
+    email: email.toLowerCase().trim(),
+    codeHash,
+    pwdSig,
+    purpose: "CLIENT_PWD_RESET",
+  })
+    .setProtectedHeader({ alg: "HS256" })
+    .setIssuedAt()
+    .setExpirationTime("15m")
+    .sign(getPinSecret());
+}
+
+export async function verifyClientResetChallenge(
+  token: string,
+  email: string,
+  code: string,
+  currentPasswordHash: string
+): Promise<{ valid: boolean; clientId?: string }> {
+  try {
+    const { payload } = await jwtVerify(token, getPinSecret());
+    if (payload.purpose !== "CLIENT_PWD_RESET") return { valid: false };
+    const normalizedEmail = email.toLowerCase().trim();
+    if (payload.email !== normalizedEmail) return { valid: false };
+
+    const expectedPwdSig = hashPasswordSignature(currentPasswordHash);
+    const actualPwdSig = String(payload.pwdSig || "");
+    if (!actualPwdSig || actualPwdSig !== expectedPwdSig) return { valid: false };
+
+    const expectedHash = hashEmailPin(normalizedEmail, code);
+    const actualHash = String(payload.codeHash || "");
+    if (!actualHash || actualHash.length !== expectedHash.length) {
+      return { valid: false };
+    }
+    const isMatch = crypto.timingSafeEqual(
+      Buffer.from(actualHash, "utf8"),
+      Buffer.from(expectedHash, "utf8")
+    );
+    if (!isMatch) return { valid: false };
+    return { valid: true, clientId: String(payload.sub || "") };
+  } catch {
+    return { valid: false };
+  }
+}

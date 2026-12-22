@@ -223,7 +223,9 @@ export default function ClientSuperApp() {
   // Client Auth State
   const [client, setClient] = useState<ClientProfile | null>(null);
   const [loadingClient, setLoadingClient] = useState(true);
-  const [authMode, setAuthMode] = useState<"register" | "login">(urlRefCode ? "register" : "register");
+  const [authMode, setAuthMode] = useState<"register" | "login" | "forgot">(
+    urlRefCode ? "register" : "register"
+  );
   const [authName, setAuthName] = useState("");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
@@ -232,6 +234,11 @@ export default function ClientSuperApp() {
   const [showAuthPassword, setShowAuthPassword] = useState(false);
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [forgotStep, setForgotStep] = useState<"request" | "verify">("request");
+  const [resetCode, setResetCode] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [showResetPassword, setShowResetPassword] = useState(false);
+  const [resetInfo, setResetInfo] = useState<string | null>(null);
 
   // Explore & Club Data
   const [exploreData, setExploreData] = useState<ExploreData | null>(null);
@@ -551,6 +558,67 @@ export default function ClientSuperApp() {
     showToast("info", "Sesión de cliente cerrada.");
   };
 
+  const handleRequestPasswordReset = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    setAuthError(null);
+    setResetInfo(null);
+    setAuthSubmitting(true);
+    try {
+      const res = await fetch("/api/v1/client/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "forgot_password", email: authEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "No se pudo enviar el código de recuperación");
+      }
+      setForgotStep("verify");
+      setResetInfo(
+        data.message ||
+          "Si ese correo está registrado en CYNKO, recibirás un código de 6 dígitos en minutos."
+      );
+    } catch (err: unknown) {
+      setAuthError(err instanceof Error ? err.message : "Error enviando código");
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleConfirmPasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setResetInfo(null);
+    setAuthSubmitting(true);
+    try {
+      const res = await fetch("/api/v1/client/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "reset_password",
+          email: authEmail,
+          code: resetCode,
+          newPassword: resetNewPassword,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "No se pudo restablecer la contraseña");
+      }
+      setClient(data.client);
+      setAuthMode("login");
+      setForgotStep("request");
+      setResetCode("");
+      setResetNewPassword("");
+      setAuthPassword("");
+      showToast("success", data.message || "¡Contraseña actualizada! Ya ingresaste a tu cuenta CYNKO.");
+    } catch (err: unknown) {
+      setAuthError(err instanceof Error ? err.message : "Error al restablecer contraseña");
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
   const handleClientGoogleCredential = async (credential: string) => {
     setAuthError(null);
     setAuthSubmitting(true);
@@ -800,6 +868,7 @@ export default function ClientSuperApp() {
           onClick={() => {
             setAuthMode("register");
             setAuthError(null);
+            setResetInfo(null);
           }}
           className={`py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
             authMode === "register"
@@ -814,9 +883,10 @@ export default function ClientSuperApp() {
           onClick={() => {
             setAuthMode("login");
             setAuthError(null);
+            setResetInfo(null);
           }}
           className={`py-2 rounded-lg text-xs font-black transition-all cursor-pointer ${
-            authMode === "login"
+            authMode === "login" || authMode === "forgot"
               ? "bg-zinc-800 text-white shadow"
               : "text-zinc-400 hover:text-white"
           }`}
@@ -825,133 +895,324 @@ export default function ClientSuperApp() {
         </button>
       </div>
 
-      {/* Acceso rápido con Google para clientes ya registrados */}
-      <div className="space-y-3">
-        <GoogleAuthButton
-          label="Ingresar con Google / Gmail"
-          disabled={authSubmitting}
-          initialEmail={authEmail}
-          modalTitle="Ingresar con tu cuenta Google"
-          modalSubtitle="Accede directo a tu cuenta CYNKO Club registrada"
-          confirmButtonLabel="Confirmar e Ingresar"
-          onCredential={handleClientGoogleCredential}
-          onRequestGmailPin={handleClientRequestGmailPin}
-          onVerifyGmailPin={handleClientVerifyGmailPin}
-        />
-
-        <div className="relative flex items-center justify-center">
-          <div className="w-full border-t border-zinc-800" />
-          <span className="absolute px-3 bg-zinc-900 text-[10px] text-zinc-500 uppercase tracking-widest font-mono">
-            {authMode === "register" ? "o regístrate gratis" : "o con contraseña"}
-          </span>
-        </div>
-      </div>
-
-      {authError && (
-        <div className="p-3 rounded-xl bg-red-950/60 border border-red-800/60 text-red-300 text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0" />
-          <span>{authError}</span>
-        </div>
-      )}
-
-      <form onSubmit={handleAuthSubmit} className="space-y-3.5">
-        {authMode === "register" && (
-          <div>
-            <label className="block text-[11px] font-bold text-zinc-300 mb-1">Tu Nombre *</label>
-            <input
-              type="text"
-              required
-              value={authName}
-              onChange={(e) => setAuthName(e.target.value)}
-              placeholder="Ej: Lucas Benítez"
-              className="w-full px-3.5 py-2.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
-            />
-          </div>
-        )}
-
-        <div>
-          <label className="block text-[11px] font-bold text-zinc-300 mb-1">Correo / Gmail *</label>
-          <input
-            type="email"
-            required
-            value={authEmail}
-            onChange={(e) => setAuthEmail(e.target.value)}
-            placeholder="tuemail@gmail.com"
-            className="w-full px-3.5 py-2.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
-          />
-        </div>
-
-        <div>
-          <label className="block text-[11px] font-bold text-zinc-300 mb-1">Contraseña *</label>
-          <div className="relative">
-            <input
-              type={showAuthPassword ? "text" : "password"}
-              required
-              minLength={6}
-              value={authPassword}
-              onChange={(e) => setAuthPassword(e.target.value)}
-              placeholder="Mínimo 6 caracteres"
-              className="w-full px-3.5 py-2.5 pr-11 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
-            />
+      {authMode === "forgot" ? (
+        <div className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-black text-white">Recuperar contraseña</h4>
+              <p className="text-[11px] text-zinc-400">
+                {forgotStep === "request"
+                  ? "Ingresa tu correo registrado para recibir un código de 6 dígitos."
+                  : "Ingresa el código enviado a tu correo y define tu nueva contraseña."}
+              </p>
+            </div>
             <button
               type="button"
-              onClick={() => setShowAuthPassword((p) => !p)}
-              aria-label="Mostrar u ocultar contraseña"
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white p-1 cursor-pointer"
+              onClick={() => {
+                setAuthMode("login");
+                setAuthError(null);
+                setResetInfo(null);
+              }}
+              className="text-[11px] font-bold text-amber-300 hover:text-amber-200 whitespace-nowrap cursor-pointer"
             >
-              {showAuthPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              &larr; Volver
             </button>
           </div>
-        </div>
 
-        {authMode === "register" && (
-          <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="block text-[11px] font-bold text-zinc-400 mb-1">WhatsApp (Opcional)</label>
-              <input
-                type="tel"
-                value={authPhone}
-                onChange={(e) => setAuthPhone(e.target.value)}
-                placeholder="+595 9..."
-                className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
-              />
+          {authError && (
+            <div className="p-3 rounded-xl bg-red-950/60 border border-red-800/60 text-red-300 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{authError}</span>
             </div>
-            <div>
-              <label className="block text-[11px] font-bold text-zinc-400 mb-1">Código de Amigo</label>
-              <input
-                type="text"
-                value={authReferral}
-                onChange={(e) => setAuthReferral(e.target.value.toUpperCase())}
-                placeholder="Opcional (+100 pts)"
-                className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs font-mono text-amber-300 placeholder-zinc-500 focus:outline-none focus:border-amber-400"
-              />
+          )}
+
+          {resetInfo && (
+            <div className="p-3 rounded-xl bg-emerald-950/60 border border-emerald-700/60 text-emerald-200 text-xs flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+              <span>{resetInfo}</span>
+            </div>
+          )}
+
+          {forgotStep === "request" ? (
+            <form onSubmit={handleRequestPasswordReset} className="space-y-3.5">
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-300 mb-1">
+                  Correo registrado *
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  placeholder="tuemail@gmail.com"
+                  className="w-full px-3.5 py-2.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={authSubmitting}
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 via-fuchsia-600 to-purple-600 hover:from-amber-400 hover:to-purple-500 text-white font-black text-xs shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {authSubmitting ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>Enviando código...</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Enviar código de recuperación</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleConfirmPasswordReset} className="space-y-3.5">
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-300 mb-1">
+                  Correo registrado *
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-300 mb-1">
+                  Código de 6 dígitos *
+                </label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  maxLength={6}
+                  minLength={6}
+                  value={resetCode}
+                  onChange={(e) => setResetCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  placeholder="123456"
+                  className="w-full px-3.5 py-2.5 bg-zinc-950 border border-zinc-800 rounded-xl text-base font-mono tracking-[0.35em] text-center text-amber-300 placeholder-zinc-500 focus:outline-none focus:border-amber-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-300 mb-1">
+                  Nueva contraseña *
+                </label>
+                <div className="relative">
+                  <input
+                    type={showResetPassword ? "text" : "password"}
+                    required
+                    minLength={6}
+                    value={resetNewPassword}
+                    onChange={(e) => setResetNewPassword(e.target.value)}
+                    placeholder="Mínimo 6 caracteres"
+                    className="w-full px-3.5 py-2.5 pr-11 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowResetPassword((p) => !p)}
+                    aria-label="Mostrar u ocultar nueva contraseña"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white p-1 cursor-pointer"
+                  >
+                    {showResetPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={authSubmitting || resetCode.length < 6}
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-cyan-600 hover:from-emerald-500 hover:to-cyan-500 text-white font-black text-xs shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {authSubmitting ? (
+                  <>
+                    <RefreshCw className="w-4 h-4 animate-spin" />
+                    <span>Actualizando contraseña...</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Guardar nueva contraseña e ingresar</span>
+                  </>
+                )}
+              </button>
+
+              <div className="flex items-center justify-between text-[11px] pt-1">
+                <button
+                  type="button"
+                  disabled={authSubmitting}
+                  onClick={() => handleRequestPasswordReset()}
+                  className="text-amber-300 hover:text-amber-200 font-bold cursor-pointer disabled:opacity-50"
+                >
+                  Reenviar código
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setForgotStep("request");
+                    setAuthError(null);
+                    setResetInfo(null);
+                  }}
+                  className="text-zinc-400 hover:text-white cursor-pointer"
+                >
+                  Cambiar correo
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* Acceso rápido con Google para clientes ya registrados */}
+          <div className="space-y-3">
+            <GoogleAuthButton
+              label="Ingresar con Google / Gmail"
+              disabled={authSubmitting}
+              initialEmail={authEmail}
+              modalTitle="Ingresar con tu cuenta Google"
+              modalSubtitle="Accede directo a tu cuenta CYNKO Club registrada"
+              confirmButtonLabel="Confirmar e Ingresar"
+              onCredential={handleClientGoogleCredential}
+              onRequestGmailPin={handleClientRequestGmailPin}
+              onVerifyGmailPin={handleClientVerifyGmailPin}
+            />
+
+            <div className="relative flex items-center justify-center">
+              <div className="w-full border-t border-zinc-800" />
+              <span className="absolute px-3 bg-zinc-900 text-[10px] text-zinc-500 uppercase tracking-widest font-mono">
+                {authMode === "register" ? "o regístrate gratis" : "o con contraseña"}
+              </span>
             </div>
           </div>
-        )}
 
-        <button
-          type="submit"
-          disabled={authSubmitting}
-          className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 via-fuchsia-600 to-purple-600 hover:from-amber-400 hover:to-purple-500 text-white font-black text-xs shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-        >
-          {authSubmitting ? (
-            <>
-              <RefreshCw className="w-4 h-4 animate-spin" />
-              <span>Procesando...</span>
-            </>
-          ) : authMode === "register" ? (
-            <>
-              <Sparkles className="w-4 h-4" />
-              <span>Registrarme Gratis (+100 pts)</span>
-            </>
-          ) : (
-            <>
-              <span>Ingresar a CYNKO</span>
-              <ArrowRight className="w-4 h-4" />
-            </>
+          {authError && (
+            <div className="p-3 rounded-xl bg-red-950/60 border border-red-800/60 text-red-300 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{authError}</span>
+            </div>
           )}
-        </button>
-      </form>
+
+          <form onSubmit={handleAuthSubmit} className="space-y-3.5">
+            {authMode === "register" && (
+              <div>
+                <label className="block text-[11px] font-bold text-zinc-300 mb-1">Tu Nombre *</label>
+                <input
+                  type="text"
+                  required
+                  value={authName}
+                  onChange={(e) => setAuthName(e.target.value)}
+                  placeholder="Ej: Lucas Benítez"
+                  className="w-full px-3.5 py-2.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="block text-[11px] font-bold text-zinc-300 mb-1">Correo / Gmail *</label>
+              <input
+                type="email"
+                required
+                value={authEmail}
+                onChange={(e) => setAuthEmail(e.target.value)}
+                placeholder="tuemail@gmail.com"
+                className="w-full px-3.5 py-2.5 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[11px] font-bold text-zinc-300">Contraseña *</label>
+                {authMode === "login" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode("forgot");
+                      setForgotStep("request");
+                      setAuthError(null);
+                      setResetInfo(null);
+                    }}
+                    className="text-[11px] font-bold text-amber-300 hover:text-amber-200 cursor-pointer transition-colors"
+                  >
+                    ¿Olvidaste tu contraseña?
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <input
+                  type={showAuthPassword ? "text" : "password"}
+                  required
+                  minLength={6}
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  placeholder="Mínimo 6 caracteres"
+                  className="w-full px-3.5 py-2.5 pr-11 bg-zinc-950 border border-zinc-800 rounded-xl text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowAuthPassword((p) => !p)}
+                  aria-label="Mostrar u ocultar contraseña"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white p-1 cursor-pointer"
+                >
+                  {showAuthPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            {authMode === "register" && (
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-bold text-zinc-400 mb-1">WhatsApp (Opcional)</label>
+                  <input
+                    type="tel"
+                    value={authPhone}
+                    onChange={(e) => setAuthPhone(e.target.value)}
+                    placeholder="+595 9..."
+                    className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-zinc-400 mb-1">Código de Amigo</label>
+                  <input
+                    type="text"
+                    value={authReferral}
+                    onChange={(e) => setAuthReferral(e.target.value.toUpperCase())}
+                    placeholder="Opcional (+100 pts)"
+                    className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-xl text-xs font-mono text-amber-300 placeholder-zinc-500 focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={authSubmitting}
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 via-fuchsia-600 to-purple-600 hover:from-amber-400 hover:to-purple-500 text-white font-black text-xs shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              {authSubmitting ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  <span>Procesando...</span>
+                </>
+              ) : authMode === "register" ? (
+                <>
+                  <Sparkles className="w-4 h-4" />
+                  <span>Registrarme Gratis (+100 pts)</span>
+                </>
+              ) : (
+                <>
+                  <span>Ingresar a CYNKO</span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          </form>
+        </>
+      )}
 
       <div className="pt-3 border-t border-zinc-800 space-y-2 text-center">
         <Link

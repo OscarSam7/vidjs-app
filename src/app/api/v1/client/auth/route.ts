@@ -20,9 +20,12 @@ import {
   verifyGoogleIdToken,
   signClientPinChallenge,
   verifyClientPinChallenge,
+  signClientResetChallenge,
+  verifyClientResetChallenge,
 } from "@/lib/auth/google";
 
 const CLIENT_GPIN_COOKIE = "cynko_client_gpin";
+const CLIENT_RESET_COOKIE = "cynko_client_reset";
 
 const registerSchema = z.object({
   action: z.literal("register"),
@@ -49,6 +52,18 @@ const googleClientSchema = z.object({
   email: z.string().email("Correo electrónico inválido").optional(),
   pin: z.string().optional(),
   requestPin: z.boolean().optional(),
+});
+
+const forgotPasswordClientSchema = z.object({
+  action: z.literal("forgot_password"),
+  email: z.string().email("Correo electrónico inválido").max(120),
+});
+
+const resetPasswordClientSchema = z.object({
+  action: z.literal("reset_password"),
+  email: z.string().email("Correo electrónico inválido").max(120),
+  code: z.string().trim().min(6, "Ingresa el código de 6 dígitos").max(6, "El código debe tener 6 dígitos"),
+  newPassword: z.string().min(6, "La nueva contraseña debe tener al menos 6 caracteres").max(100),
 });
 
 async function buildClientProfile(clientId: string) {
@@ -438,6 +453,149 @@ export async function POST(req: NextRequest) {
       if (clearChallengeCookie) {
         res.cookies.delete(CLIENT_GPIN_COOKIE);
       }
+      return res;
+    }
+
+    // FORGOT PASSWORD (Enviar código de 6 dígitos al correo del cliente)
+    if (body?.action === "forgot_password") {
+      const resetRateLimit = rateLimit(`client-pwd-reset:ip:${ip}`, 6, 15 * 60 * 1000);
+      if (!resetRateLimit.success) {
+        return NextResponse.json(
+          { error: "Demasiadas solicitudes de recuperación. Espera unos minutos." },
+          { status: 429 }
+        );
+      }
+
+      const parsed = forgotPasswordClientSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message || "Correo inválido" },
+          { status: 400 }
+        );
+      }
+
+      const email = sanitizeText(parsed.data.email).toLowerCase().trim();
+      const genericResponse = {
+        success: true,
+        codeSent: true,
+        message: "Si ese correo está registrado en CYNKO, recibirás un código de 6 dígitos para restablecer tu contraseña.",
+      };
+
+      const client = await prisma.clientMember.findUnique({ where: { email } });
+      if (!client || client.status !== "ACTIVE") {
+        return NextResponse.json(genericResponse);
+      }
+
+      const resetCode = crypto.randomInt(100000, 999999).toString();
+      const resetToken = await signClientResetChallenge(
+        client.id,
+        client.email,
+        resetCode,
+        client.passwordHash
+      );
+
+      const mailResult = await sendEmail({
+        to: client.email,
+        subject: `🔐 Recupera tu contraseña CYNKO: ${resetCode}`,
+        html: `
+          <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#09090b;color:#f4f4f5;padding:28px;border-radius:20px;max-width:480px;margin:0 auto;border:1px solid #27272a;">
+            <h2 style="color:#fbbf24;margin:0 0 8px 0;">CYNKO Club</h2>
+            <p style="font-size:14px;color:#e4e4e7;line-height:1.5;">Hola <strong>${client.name}</strong>, recibimos tu solicitud para restablecer tu contraseña en CYNKO.</p>
+            <p style="font-size:13px;color:#a1a1aa;">Ingresa este código de verificación en la app para crear una nueva clave:</p>
+            <div style="font-size:32px;font-family:monospace;font-weight:bold;letter-spacing:8px;color:#e879f9;background:#18181b;border:1px solid #3f3f46;padding:16px;border-radius:14px;text-align:center;margin:20px 0;">
+              ${resetCode}
+            </div>
+            <p style="font-size:12px;color:#71717a;margin:0;">Este código es válido por <strong>15 minutos</strong> y de un solo uso. Si no solicitaste el cambio, ignora este mensaje.</p>
+          </div>
+        `,
+        text: `Hola ${client.name}, tu código para restablecer la contraseña de CYNKO es: ${resetCode} (válido por 15 minutos).`,
+      });
+
+      if (!mailResult.sent) {
+        return NextResponse.json(
+          {
+            error:
+              mailResult.provider === "none"
+                ? "El servidor aún no tiene configurado el envío de correos (Gmail SMTP / Resend). También puedes ingresar con Google si usas Gmail."
+                : `No se pudo enviar el código de recuperación (${mailResult.error || "error de envío"}).`,
+          },
+          { status: 503 }
+        );
+      }
+
+      const res = NextResponse.json(genericResponse);
+      res.cookies.set(CLIENT_RESET_COOKIE, resetToken, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: 15 * 60,
+      });
+      return res;
+    }
+
+    // RESET PASSWORD (Validar código de 6 dígitos y actualizar contraseña del cliente)
+    if (body?.action === "reset_password") {
+      const parsed = resetPasswordClientSchema.safeParse(body);
+      if (!parsed.success) {
+        return NextResponse.json(
+          { error: parsed.error.issues[0]?.message || "Datos inválidos" },
+          { status: 400 }
+        );
+      }
+
+      const email = sanitizeText(parsed.data.email).toLowerCase().trim();
+      const challengeToken = req.cookies.get(CLIENT_RESET_COOKIE)?.value;
+      if (!challengeToken) {
+        return NextResponse.json(
+          { error: "La solicitud de recuperación expiró. Solicita un nuevo código." },
+          { status: 400 }
+        );
+      }
+
+      const client = await prisma.clientMember.findUnique({ where: { email } });
+      if (!client || client.status !== "ACTIVE") {
+        return NextResponse.json(
+          { error: "Código incorrecto o expirado. Solicita uno nuevo." },
+          { status: 400 }
+        );
+      }
+
+      const check = await verifyClientResetChallenge(
+        challengeToken,
+        email,
+        parsed.data.code,
+        client.passwordHash
+      );
+      if (!check.valid || check.clientId !== client.id) {
+        return NextResponse.json(
+          { error: "Código incorrecto o expirado. Solicita uno nuevo." },
+          { status: 400 }
+        );
+      }
+
+      const newPasswordHash = await hashPassword(parsed.data.newPassword);
+      await prisma.clientMember.update({
+        where: { id: client.id },
+        data: { passwordHash: newPasswordHash },
+      });
+
+      const sessionToken = await signClientToken({
+        sub: client.id,
+        email: client.email,
+        name: client.name,
+        cynkoCode: client.cynkoCode,
+        type: "CLIENT_MEMBER",
+      });
+      await setClientSessionCookie(sessionToken);
+
+      const profile = await buildClientProfile(client.id);
+      const res = NextResponse.json({
+        success: true,
+        client: profile,
+        message: "¡Contraseña actualizada! Ya ingresaste a tu cuenta CYNKO.",
+      });
+      res.cookies.delete(CLIENT_RESET_COOKIE);
       return res;
     }
 
