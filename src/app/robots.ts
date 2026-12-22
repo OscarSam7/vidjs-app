@@ -16,6 +16,9 @@ export default function robots(): MetadataRoute.Robots {
           "/menu",
           "/reservas",
           "/eventos",
+          "/icons/",
+          "/favicon.ico",
+          "/apple-touch-icon.png",
         ],
         disallow: [
           "/dashboard/",

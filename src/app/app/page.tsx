@@ -1,10 +1,14 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import ClientSuperApp from "@/components/client/ClientSuperApp";
 
-export const metadata = {
-  title: "CYNKO App — Eventos, Entradas, Cabina DJ & Club VIP",
+export const metadata: Metadata = {
+  title: "CYNKO App — Eventos, Entradas QR, Karaoke, Cabina DJ & Club VIP",
   description:
-    "Descubre eventos y fiestas, compra entradas, usa tu Cabina DJ (Bandeja A & B) y acumula puntos CYNKO Club en tus locales favoritos.",
+    "Descubre eventos y fiestas, compra entradas QR, pide música y karaoke desde tu mesa, usa tu Cabina DJ (Bandeja A & B) y acumula puntos CYNKO Club VIP.",
+  alternates: {
+    canonical: "https://cynko.app/app",
+  },
 };
 
 export default function ClientAppPage() {

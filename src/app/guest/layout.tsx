@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from "next";
 
 export const metadata: Metadata = {
-  title: "CYNKO Live | Pide tu Canción & Entradas",
-  description: "Selecciona canciones y pistas de karaoke directamente desde tu mesa.",
+  title: "CYNKO Live — Pide Música, Karaoke en Vivo, Menú & Entradas QR",
+  description:
+    "Escanea el QR de tu mesa en CYNKO para pedir canciones y pistas de karaoke en vivo, ordenar de la carta gastronómica, reservar mesas VIP y sumar puntos Club.",
 };
 
 export const viewport: Viewport = {

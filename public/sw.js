@@ -7,12 +7,16 @@
  * - Bypass estricto para Server-Sent Events (SSE /api/v1/realtime) y mutaciones
  */
 
-const CACHE_NAME = "zynko-pwa-v3";
+const CACHE_NAME = "zynko-pwa-v4";
 const OFFLINE_URL = "/offline.html";
 
 const PRECACHE_ASSETS = [
   OFFLINE_URL,
+  "/favicon.ico",
+  "/apple-touch-icon.png",
   "/icons/icon.svg",
+  "/icons/icon-48x48.png",
+  "/icons/icon-96x96.png",
   "/icons/icon-192x192.png",
   "/icons/icon-512x512.png",
   "/icons/icon-maskable.png",

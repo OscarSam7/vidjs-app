@@ -41,7 +41,7 @@ export function ZynkoLogo({
   // Emblema Oficial CYNKO: 3 Nodos QR (Cian, Verde Esmeralda, Ámbar) + Vinilo Obsidiana y Brazo Oscuro sobre fondo blanco
   const VinylIcon = ({ pxSize }: { pxSize: number }) => (
     <img
-      src="/icons/icon-192x192.png?v=3"
+      src="/icons/icon-192x192.png?v=4"
       alt="CYNKO"
       width={pxSize}
       height={pxSize}
