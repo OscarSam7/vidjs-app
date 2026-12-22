@@ -1537,10 +1537,10 @@ export default function ClientSuperApp() {
                   <button
                     type="button"
                     onClick={() => setActiveTab("club")}
-                    className={`col-span-2 sm:col-span-1 group p-3 rounded-2xl border backdrop-blur-md transition-all text-left flex items-center justify-between sm:justify-start gap-2.5 cursor-pointer active:scale-[0.98] ${
+                    className={`hero-vip-pillar col-span-2 sm:col-span-1 group p-3 rounded-2xl border backdrop-blur-md transition-all text-left flex items-center justify-between sm:justify-start gap-2.5 cursor-pointer active:scale-[0.98] ${
                       activeTab === "club"
-                        ? "bg-gradient-to-r from-amber-500/30 to-yellow-500/20 border-amber-300/80 text-white shadow-[0_0_20px_rgba(251,191,36,0.25)]"
-                        : "bg-gradient-to-r from-amber-500/[0.12] via-white/[0.06] to-white/[0.04] hover:from-amber-500/20 border-amber-400/35 hover:border-amber-400/65 text-white"
+                        ? "bg-amber-500/25 border-amber-300/85 text-white shadow-[0_0_20px_rgba(251,191,36,0.25)]"
+                        : "bg-white/[0.07] hover:bg-amber-500/20 border-amber-400/45 hover:border-amber-300/80 text-white"
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
