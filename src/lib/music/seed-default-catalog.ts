@@ -7,6 +7,14 @@ import {
 let catalogVerifiedThisProcess = false;
 let seedingInFlight: Promise<void> | null = null;
 
+const LEGACY_GLOBAL_GENRE_MAP: Record<string, string> = {
+  "Pop Latino / Balada": "Balada",
+  "Electrónica / House": "House",
+  "Pop / Disco": "Pop / Disco / 80s & 90s",
+  "Pop Latino": "Latino",
+  "Electrónica / Dance": "Electrónica",
+};
+
 /**
  * Siembra de forma idempotente y segura (>100 canciones reales por cada género)
  * en el catálogo global (tenantId = null) sin alterar canciones o datos existentes.
@@ -22,6 +30,14 @@ export async function ensureDefaultMusicCatalog(forceCheck = false): Promise<voi
 
   seedingInFlight = (async () => {
     try {
+      // Unificar etiquetas antiguas del seed inicial (solo catálogo global tenantId = null)
+      for (const [legacyGenre, unifiedGenre] of Object.entries(LEGACY_GLOBAL_GENRE_MAP)) {
+        await prisma.song.updateMany({
+          where: { tenantId: null, genre: legacyGenre },
+          data: { genre: unifiedGenre },
+        });
+      }
+
       const grouped = await prisma.song.groupBy({
         by: ["genre"],
         where: { tenantId: null },
