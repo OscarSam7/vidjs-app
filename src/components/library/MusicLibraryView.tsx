@@ -114,6 +114,7 @@ export function MusicLibraryView({
   const [selectedArtist, setSelectedArtist] = useState<string>("ALL");
   const [selectedBpmRange, setSelectedBpmRange] = useState<string>("ALL");
   const [activePlaylist, setActivePlaylist] = useState<Playlist | null>(null);
+  const [visibleSongsLimit, setVisibleSongsLimit] = useState<number>(120);
 
   // Reproductor de Pre-escucha / Preview (Aislado de las bandejas)
   const [previewTrack, setPreviewTrack] = useState<Song | null>(null);
@@ -202,6 +203,11 @@ export function MusicLibraryView({
       window.removeEventListener("vidjs-library-updated", handleLibraryUpdated);
     };
   }, []);
+
+  // Reiniciar paginación fluida cuando cambian filtros o búsqueda
+  useEffect(() => {
+    setVisibleSongsLimit(120);
+  }, [activeTab, activePlaylist, selectedGenre, selectedArtist, selectedBpmRange, searchQuery]);
 
   // Notificación flash de éxito
   const showNotice = (msg: string) => {
@@ -1244,7 +1250,7 @@ export function MusicLibraryView({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-800/60">
-                    {filteredSongs.map((song) => {
+                    {filteredSongs.slice(0, visibleSongsLimit).map((song) => {
                       const isThisPreviewing = previewTrack?.id === song.id && isPlayingPreview;
 
                       return (
@@ -1409,6 +1415,30 @@ export function MusicLibraryView({
                   </tbody>
                 </table>
               </div>
+              {filteredSongs.length > visibleSongsLimit && (
+                <div className="px-4 py-3 bg-zinc-950/70 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-zinc-400">
+                    Mostrando <strong className="text-white">{Math.min(visibleSongsLimit, filteredSongs.length)}</strong> de{" "}
+                    <strong className="text-amber-300">{filteredSongs.length}</strong> pistas filtradas
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setVisibleSongsLimit((prev) => prev + 120)}
+                      className="px-3.5 py-1.5 rounded-xl bg-purple-600/25 hover:bg-purple-600/40 border border-purple-500/40 text-purple-200 font-bold cursor-pointer transition-colors"
+                    >
+                      Cargar 120 más
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVisibleSongsLimit(filteredSongs.length)}
+                      className="px-3.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 font-bold cursor-pointer transition-colors"
+                    >
+                      Ver todas ({filteredSongs.length})
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>

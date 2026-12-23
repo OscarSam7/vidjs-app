@@ -4,11 +4,14 @@ import { handleApiError } from "@/lib/errors";
 import { searchYouTube } from "@/lib/youtube/search";
 import { getCurrentGuestSession } from "@/lib/auth/guest-session";
 import { parseQueuePolicy } from "@/lib/dj/rotation";
+import { ensureDefaultMusicCatalog } from "@/lib/music/seed-default-catalog";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
+    await ensureDefaultMusicCatalog();
+
     const { searchParams } = new URL(req.url);
     const q = searchParams.get("q")?.trim() || "";
     const genre = searchParams.get("genre")?.trim() || "";

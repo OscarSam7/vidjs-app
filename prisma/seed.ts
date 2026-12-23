@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import * as bcrypt from "bcryptjs";
+import { ensureDefaultMusicCatalog } from "../src/lib/music/seed-default-catalog";
 
 const prisma = new PrismaClient();
 
@@ -279,122 +280,8 @@ async function main() {
     });
   }
 
-  // 9. Catálogo Musical Extenso (Artistas y Canciones)
-  const catalog = [
-    {
-      artist: "Soda Stereo",
-      genre: "Rock en Español",
-      songs: [
-        { title: "De Música Ligera", duration: 215, bpm: 126, key: "Bm" },
-        { title: "Persiana Americana", duration: 290, bpm: 132, key: "G" },
-        { title: "Cuando Pase el Temblor", duration: 232, bpm: 118, key: "A" },
-        { title: "Trátame Suavemente", duration: 202, bpm: 92, key: "E" },
-      ],
-    },
-    {
-      artist: "Queen",
-      genre: "Classic Rock / Karaoke",
-      songs: [
-        { title: "Bohemian Rhapsody", duration: 354, bpm: 72, key: "Bb" },
-        { title: "Don't Stop Me Now", duration: 209, bpm: 156, key: "F" },
-        { title: "I Want to Break Free", duration: 260, bpm: 110, key: "E" },
-        { title: "We Are The Champions", duration: 180, bpm: 64, key: "Cm" },
-      ],
-    },
-    {
-      artist: "Luis Miguel",
-      genre: "Pop Latino / Balada",
-      songs: [
-        { title: "Ahora Te Puedes Marchar", duration: 195, bpm: 130, key: "C" },
-        { title: "La Incondicional", duration: 258, bpm: 82, key: "G" },
-        { title: "Culpable o No", duration: 235, bpm: 74, key: "D" },
-        { title: "Suave", duration: 284, bpm: 108, key: "Am" },
-      ],
-    },
-    {
-      artist: "Los Enanitos Verdes",
-      genre: "Rock en Español",
-      songs: [
-        { title: "Lamento Boliviano", duration: 224, bpm: 118, key: "Em" },
-        { title: "Tu Cárcel", duration: 220, bpm: 122, key: "C" },
-        { title: "La Muralla Verde", duration: 162, bpm: 145, key: "A" },
-      ],
-    },
-    {
-      artist: "Daft Punk",
-      genre: "Electrónica / House",
-      songs: [
-        { title: "One More Time", duration: 320, bpm: 123, key: "D" },
-        { title: "Get Lucky (feat. Pharrell Williams)", duration: 248, bpm: 116, key: "F#m" },
-        { title: "Around The World", duration: 238, bpm: 121, key: "Em" },
-      ],
-    },
-    {
-      artist: "Los Ángeles Azules",
-      genre: "Cumbia",
-      songs: [
-        { title: "17 Años", duration: 225, bpm: 95, key: "G" },
-        { title: "Cómo Te Voy a Olvidar", duration: 270, bpm: 96, key: "D" },
-        { title: "Nunca Es Suficiente (con Natalia Lafourcade)", duration: 236, bpm: 94, key: "A" },
-      ],
-    },
-    {
-      artist: "ABBA",
-      genre: "Pop / Disco",
-      songs: [
-        { title: "Dancing Queen", duration: 231, bpm: 101, key: "A" },
-        { title: "Gimme! Gimme! Gimme!", duration: 288, bpm: 120, key: "Dm" },
-        { title: "Mamma Mia", duration: 212, bpm: 138, key: "D" },
-      ],
-    },
-    {
-      artist: "Bad Bunny",
-      genre: "Reggaeton / Urbano",
-      songs: [
-        { title: "Tití Me Preguntó", duration: 243, bpm: 111, key: "F" },
-        { title: "Me Porto Bonito", duration: 178, bpm: 92, key: "Am" },
-        { title: "Callaíta", duration: 250, bpm: 176, key: "Ab" },
-      ],
-    },
-    {
-      artist: "Shakira",
-      genre: "Pop Latino",
-      songs: [
-        { title: "Antología", duration: 254, bpm: 84, key: "A" },
-        { title: "Hips Don't Lie", duration: 218, bpm: 100, key: "Bb" },
-        { title: "Inevitable", duration: 193, bpm: 105, key: "D" },
-      ],
-    },
-    {
-      artist: "David Guetta",
-      genre: "Electrónica / Dance",
-      songs: [
-        { title: "Titanium (feat. Sia)", duration: 245, bpm: 126, key: "Eb" },
-        { title: "Memories (feat. Kid Cudi)", duration: 210, bpm: 130, key: "Am" },
-      ],
-    },
-  ];
-
-  for (const item of catalog) {
-    const artist = await prisma.artist.create({
-      data: {
-        name: item.artist,
-      },
-    });
-
-    for (const song of item.songs) {
-      await prisma.song.create({
-        data: {
-          artistId: artist.id,
-          title: song.title,
-          durationSeconds: song.duration,
-          genre: item.genre,
-          bpm: song.bpm,
-          key: song.key,
-        },
-      });
-    }
-  }
+  // 9. Catálogo Musical Maestro (>100 canciones por cada género existente)
+  await ensureDefaultMusicCatalog(true);
 
   // 10. Auditoría Inicial
   await prisma.auditLog.create({
@@ -403,7 +290,7 @@ async function main() {
       userId: ownerUser.id,
       action: "CATALOG_SEEDED",
       resource: "CATALOG",
-      metadata: JSON.stringify({ totalArtists: catalog.length }),
+      metadata: JSON.stringify({ note: "Default multi-genre catalog (>100 songs per genre)" }),
     },
   });
 

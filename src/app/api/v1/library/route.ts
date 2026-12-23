@@ -4,72 +4,13 @@ import { prisma } from "@/lib/db/prisma";
 import { getCurrentSession } from "@/lib/auth/session";
 import { handleApiError, UnauthorizedError, BadRequestError } from "@/lib/errors";
 import { sanitizeText } from "@/lib/security/sanitize";
+import { DEFAULT_PLAYLISTS_SPEC } from "@/lib/music/default-catalog";
+import { ensureDefaultMusicCatalog } from "@/lib/music/seed-default-catalog";
 
 export const dynamic = "force-dynamic";
 
-// Playlists Curadas Predeterminadas del Sistema
-const DEFAULT_PLAYLISTS = [
-  {
-    id: "pl-boliche-2026",
-    name: "Boliche & Warm-Up DJ",
-    description: "Tracks energéticos, dance, electrónica y ritmos para prender la pista.",
-    coverColor: "from-purple-600 to-indigo-700",
-    icon: "disc",
-    type: "DJ",
-    tags: ["Dance", "House", "Electro", "Pista"],
-    songFilter: { genres: ["Electrónica / House", "Electrónica / Dance", "Pop / Disco"], minBpm: 115 },
-  },
-  {
-    id: "pl-karaoke-inmortales",
-    name: "Karaoke Hits Inmortales",
-    description: "Los himnos más cantados de todos los tiempos en español e inglés.",
-    coverColor: "from-pink-600 to-rose-700",
-    icon: "mic",
-    type: "KARAOKE",
-    tags: ["Karaoke", "Clásicos", "Coro", "Popular"],
-    songFilter: { genres: ["Classic Rock / Karaoke", "Pop Latino / Balada", "Pop Latino"] },
-  },
-  {
-    id: "pl-cumbia-cuarteto",
-    name: "Cumbia, Cuarteto & Pachanga",
-    description: "Puro ritmo bailable para cantar y bailar con amigos en las mesas.",
-    coverColor: "from-amber-500 to-orange-600",
-    icon: "party",
-    type: "BOTH",
-    tags: ["Cumbia", "Fiesta", "Latino", "Popular"],
-    songFilter: { genres: ["Cumbia", "Tropical", "Latino"] },
-  },
-  {
-    id: "pl-rock-nacional",
-    name: "Rock Nacional & Clásicos",
-    description: "Guitarras legendarias, Soda Stereo, Enanitos Verdes, Queen y más.",
-    coverColor: "from-cyan-600 to-blue-700",
-    icon: "guitar",
-    type: "BOTH",
-    tags: ["Rock", "Español", "80s", "90s"],
-    songFilter: { genres: ["Rock en Español", "Classic Rock / Karaoke"] },
-  },
-  {
-    id: "pl-reggaeton-urban",
-    name: "Reggaeton 2000s & Urbano",
-    description: "Perreo clásico y los temas que nunca pasan de moda.",
-    coverColor: "from-fuchsia-600 to-pink-700",
-    icon: "flame",
-    type: "DJ",
-    tags: ["Reggaeton", "Urbano", "Perreo"],
-    songFilter: { genres: ["Reggaeton / Urbano"] },
-  },
-  {
-    id: "pl-chill-sunset",
-    name: "Chill, Lounge & Cóctel",
-    description: "Ambiente relajado para la previa, cena y charlas en barra.",
-    coverColor: "from-emerald-600 to-teal-700",
-    icon: "coffee",
-    type: "DJ",
-    tags: ["Lounge", "Chill", "Acústico"],
-    songFilter: { genres: ["Pop Latino / Balada", "Electrónica / House"], maxBpm: 110 },
-  },
-];
+// Playlists Curadas Predeterminadas del Sistema (>100 canciones por cada género)
+const DEFAULT_PLAYLISTS = DEFAULT_PLAYLISTS_SPEC;
 
 const newSongSchema = z.object({
   title: z.string().min(1, "El título es requerido").max(120),
@@ -105,6 +46,9 @@ export async function GET(req: NextRequest) {
     const typeFilter = searchParams.get("type")?.trim().toUpperCase() || "ALL"; // DJ, KARAOKE, ALL
     const artistIdFilter = searchParams.get("artistId")?.trim() || "ALL";
     const playlistIdFilter = searchParams.get("playlistId")?.trim() || "";
+
+    // Garantizar que el catálogo base (>100 canciones por cada género) exista en BD
+    await ensureDefaultMusicCatalog();
 
     // 1. Consultar Artistas con conteo de canciones
     const artists = await prisma.artist.findMany({
@@ -231,17 +175,32 @@ export async function GET(req: NextRequest) {
       const isKaraokeEligible =
         genreLower.includes("karaoke") ||
         genreLower.includes("balada") ||
+        genreLower.includes("bolero") ||
+        genreLower.includes("latino") ||
+        genreLower.includes("sertanejo") ||
+        genreLower.includes("piseiro") ||
+        genreLower.includes("salsa") ||
+        genreLower.includes("tropical") ||
+        genreLower.includes("bachata") ||
+        genreLower.includes("cuarteto") ||
         genreLower.includes("pop") ||
         genreLower.includes("rock") ||
-        genreLower.includes("cumbia");
+        genreLower.includes("cumbia") ||
+        genreLower.includes("jazz");
       const isDjEligible =
         Boolean(song.bpm) ||
+        genreLower.includes("techno") ||
         genreLower.includes("house") ||
         genreLower.includes("dance") ||
         genreLower.includes("disco") ||
         genreLower.includes("electro") ||
         genreLower.includes("reggaeton") ||
-        genreLower.includes("cumbia");
+        genreLower.includes("sertanejo") ||
+        genreLower.includes("piseiro") ||
+        genreLower.includes("latino") ||
+        genreLower.includes("cumbia") ||
+        genreLower.includes("hip-hop") ||
+        genreLower.includes("trap");
 
       return {
         ...song,

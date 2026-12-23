@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { ZynkoLogo } from "@/components/ui/ZynkoLogo";
 import { calculateCrossfaderGains } from "@/lib/audio/dj-audio-engine";
+import { ALL_GENRE_CATALOG_SPECS, DEFAULT_CATALOG_SONGS } from "@/lib/music/default-catalog";
 
 export interface CabinaTrack {
   id: string;
@@ -42,41 +43,26 @@ export interface CabinaTrack {
   thumbnailUrl?: string;
 }
 
-// Playlists precargadas listas para usar en cabina de bar / discoteca
-const PRESET_PLAYLISTS: Record<string, { name: string; genre: string; tracks: CabinaTrack[] }> = {
-  reggaeton: {
-    name: "Fiesta Urbana & Reggaeton",
-    genre: "Reggaeton / Trap Latino",
-    tracks: [
-      { id: "reg-1", title: "Danza Kuduro", artist: "Don Omar, Lucenzo", durationSeconds: 198, videoId: "7zp1TbLFPp8" },
-      { id: "reg-2", title: "Gasolina", artist: "Daddy Yankee", durationSeconds: 193, videoId: "CCF1_jI8Prk" },
-      { id: "reg-3", title: "Pepas", artist: "Farruko", durationSeconds: 287, videoId: "y8trd3gkTW0" },
-      { id: "reg-4", title: "Tití Me Preguntó", artist: "Bad Bunny", durationSeconds: 243, videoId: "Cr8K88UcO08" },
-      { id: "reg-5", title: "La Bachata", artist: "Manuel Turizo", durationSeconds: 162, videoId: "TiM_TFpT_DE" },
-    ],
-  },
-  electro: {
-    name: "Club & Tech-House Pista",
-    genre: "Electronic / House",
-    tracks: [
-      { id: "ele-1", title: "One More Time", artist: "Daft Punk", durationSeconds: 320, videoId: "FGBhQbmPwH8" },
-      { id: "ele-2", title: "Levels", artist: "Avicii", durationSeconds: 202, videoId: "_ovdm2yX4MA" },
-      { id: "ele-3", title: "Satisfaction", artist: "Benny Benassi", durationSeconds: 144, videoId: "V5bYDhZBFLA" },
-      { id: "ele-4", title: "Titanium", artist: "David Guetta ft. Sia", durationSeconds: 245, videoId: "JRfuAukYTKg" },
-      { id: "ele-5", title: "Ferrari", artist: "James Hype", durationSeconds: 186, videoId: "bO28o81yYvE" },
-    ],
-  },
-  retro: {
-    name: "Retro 80s & 90s Bailable",
-    genre: "80s / 90s Classics",
-    tracks: [
-      { id: "ret-1", title: "Stayin' Alive", artist: "Bee Gees", durationSeconds: 250, videoId: "fNFzfwLM72c" },
-      { id: "ret-2", title: "Billie Jean", artist: "Michael Jackson", durationSeconds: 294, videoId: "Zi_XLOBDo_Y" },
-      { id: "ret-3", title: "Sweet Child O' Mine", artist: "Guns N' Roses", durationSeconds: 303, videoId: "1w7OgIMMRc4" },
-      { id: "ret-4", title: "I Wanna Dance with Somebody", artist: "Whitney Houston", durationSeconds: 312, videoId: "eH3giaIzONA" },
-    ],
-  },
-};
+// Playlists precargadas listas para usar en cabina de bar / discoteca (>100 canciones por cada género)
+const PRESET_PLAYLISTS: Record<string, { name: string; genre: string; tracks: CabinaTrack[] }> = Object.fromEntries(
+  ALL_GENRE_CATALOG_SPECS.map((spec) => {
+    const genreSongs = DEFAULT_CATALOG_SONGS.filter((s) => s.genre === spec.genre);
+    return [
+      spec.playlistId,
+      {
+        name: spec.playlistName,
+        genre: spec.genre,
+        tracks: genreSongs.map((s, idx) => ({
+          id: `${spec.playlistId}-${idx + 1}`,
+          title: s.title,
+          artist: s.artistName,
+          durationSeconds: s.durationSeconds,
+        })),
+      },
+    ];
+  })
+);
+const DEFAULT_INITIAL_PLAYLIST_KEY = ALL_GENRE_CATALOG_SPECS[0]?.playlistId || "pl-genre-latino";
 
 export default function AudioCabinaProView() {
   // ==========================================
@@ -118,7 +104,9 @@ export default function AudioCabinaProView() {
   // ==========================================
   // DECK A STATE
   // ==========================================
-  const [trackA, setTrackA] = useState<CabinaTrack | null>(PRESET_PLAYLISTS.reggaeton.tracks[0]);
+  const [trackA, setTrackA] = useState<CabinaTrack | null>(
+    PRESET_PLAYLISTS[DEFAULT_INITIAL_PLAYLIST_KEY]?.tracks[0] || null
+  );
   const [isPlayingA, setIsPlayingA] = useState(false);
   const [currentTimeA, setCurrentTimeA] = useState(0);
   const [durationA, setDurationA] = useState(trackA?.durationSeconds || 198);
@@ -129,9 +117,11 @@ export default function AudioCabinaProView() {
   const iframeRefA = useRef<HTMLIFrameElement | null>(null);
 
   // ==========================================
-  // DECK B STATE
+  // DECK B STATE & AUTO-QUEUE
   // ==========================================
-  const [trackB, setTrackB] = useState<CabinaTrack | null>(PRESET_PLAYLISTS.reggaeton.tracks[1]);
+  const [trackB, setTrackB] = useState<CabinaTrack | null>(
+    PRESET_PLAYLISTS[DEFAULT_INITIAL_PLAYLIST_KEY]?.tracks[1] || null
+  );
   const [isPlayingB, setIsPlayingB] = useState(false);
   const [currentTimeB, setCurrentTimeB] = useState(0);
   const [durationB, setDurationB] = useState(trackB?.durationSeconds || 193);
@@ -144,12 +134,66 @@ export default function AudioCabinaProView() {
   // ==========================================
   // COLA Y PLAYLIST
   // ==========================================
-  const [queue, setQueue] = useState<CabinaTrack[]>(PRESET_PLAYLISTS.reggaeton.tracks.slice(2));
+  const [queue, setQueue] = useState<CabinaTrack[]>(
+    PRESET_PLAYLISTS[DEFAULT_INITIAL_PLAYLIST_KEY]?.tracks.slice(2) || []
+  );
   const [activeTab, setActiveTab] = useState<"QUEUE" | "SEARCH" | "PRESETS">("QUEUE");
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [isBottomDrawerOpen, setIsBottomDrawerOpen] = useState(false);
+
+  // Resolver automáticamente YouTube videoId cuando se carga una pista curada sin videoId
+  const videoIdCacheRef = useRef<Map<string, string>>(new Map());
+  useEffect(() => {
+    if (!trackA || trackA.videoId) return;
+    const query = `${trackA.title} ${trackA.artist}`.trim();
+    if (!query) return;
+    const cached = videoIdCacheRef.current.get(query);
+    if (cached) {
+      setTrackA((prev) => (prev && prev.id === trackA.id ? { ...prev, videoId: cached } : prev));
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/v1/karaoke/search?q=${encodeURIComponent(query)}&isKaraoke=false`)
+      .then((r) => r.json())
+      .then((data) => {
+        const vid = data?.data?.results?.[0]?.id;
+        if (vid && !cancelled) {
+          videoIdCacheRef.current.set(query, vid);
+          setTrackA((prev) => (prev && prev.id === trackA.id ? { ...prev, videoId: vid } : prev));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [trackA?.id, trackA?.videoId, trackA?.title, trackA?.artist]);
+
+  useEffect(() => {
+    if (!trackB || trackB.videoId) return;
+    const query = `${trackB.title} ${trackB.artist}`.trim();
+    if (!query) return;
+    const cached = videoIdCacheRef.current.get(query);
+    if (cached) {
+      setTrackB((prev) => (prev && prev.id === trackB.id ? { ...prev, videoId: cached } : prev));
+      return;
+    }
+    let cancelled = false;
+    fetch(`/api/v1/karaoke/search?q=${encodeURIComponent(query)}&isKaraoke=false`)
+      .then((r) => r.json())
+      .then((data) => {
+        const vid = data?.data?.results?.[0]?.id;
+        if (vid && !cancelled) {
+          videoIdCacheRef.current.set(query, vid);
+          setTrackB((prev) => (prev && prev.id === trackB.id ? { ...prev, videoId: vid } : prev));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [trackB?.id, trackB?.videoId, trackB?.title, trackB?.artist]);
 
   // Helper para enviar comandos postMessage a los iframes de YouTube
   const sendYoutubeCommand = (iframe: HTMLIFrameElement | null, command: string, args: any[] = []) => {
