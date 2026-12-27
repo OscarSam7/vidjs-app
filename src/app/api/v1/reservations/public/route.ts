@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { handleApiError } from "@/lib/errors";
-import { normalizeFloorPlan } from "@/components/reservations/VenueFloorPlanMap";
+import { normalizeFloorPlan } from "@/lib/reservations/floorplan";
 import { normalizeReservationPolicy } from "@/lib/reservations/policy";
 
 export const dynamic = "force-dynamic";

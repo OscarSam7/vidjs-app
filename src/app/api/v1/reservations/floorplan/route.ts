@@ -7,7 +7,7 @@ import { handleApiError, NotFoundError, BadRequestError } from "@/lib/errors";
 import {
   DEFAULT_FLOOR_LANDMARKS,
   normalizeFloorPlan,
-} from "@/components/reservations/VenueFloorPlanMap";
+} from "@/lib/reservations/floorplan";
 
 export const dynamic = "force-dynamic";
 

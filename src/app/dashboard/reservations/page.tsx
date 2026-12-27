@@ -676,9 +676,19 @@ export default function ReservationsDashboardPage() {
                     }
                     if (json.floorPlan) setFloorPlan(json.floorPlan);
                     setHasLoadedFloorPlan(true);
+                  } else {
+                    setStatusMessage({
+                      type: "error",
+                      text: json?.error?.message || "No se pudo cargar el mini mapa.",
+                    });
                   }
                 })
-                .catch(() => {})
+                .catch(() => {
+                  setStatusMessage({
+                    type: "error",
+                    text: "Error de conexión al cargar el mini mapa.",
+                  });
+                })
                 .finally(() => setIsLoadingFloorPlan(false));
             }
           }}
