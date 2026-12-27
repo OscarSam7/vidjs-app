@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
 import { handleApiError } from "@/lib/errors";
 import { normalizeFloorPlan } from "@/components/reservations/VenueFloorPlanMap";
+import { normalizeReservationPolicy } from "@/lib/reservations/policy";
 
 export const dynamic = "force-dynamic";
 
@@ -173,6 +174,17 @@ export async function GET(req: NextRequest) {
       } catch {}
     }
 
+    const reservationPolicy = normalizeReservationPolicy(parsedTenantSettings.reservationPolicy);
+
+    const filteredPackages =
+      reservationPolicy.reservationMode === "WALK_IN_ONLY"
+        ? []
+        : reservationPolicy.reservationMode === "FREE_ONLY"
+        ? parsedPackages.filter((p) => p.priceCents === 0)
+        : reservationPolicy.reservationMode === "PAID_ONLY"
+        ? parsedPackages.filter((p) => p.priceCents > 0)
+        : parsedPackages;
+
     const floorPlan = normalizeFloorPlan(parsedTenantSettings.floorPlan, tablesWithAvailability);
 
     return NextResponse.json({
@@ -191,9 +203,10 @@ export async function GET(req: NextRequest) {
         whatsappNumber: venue.whatsappNumber,
         tables: tablesWithAvailability,
         floorPlan,
+        reservationPolicy,
       },
       activeEvent,
-      packages: parsedPackages,
+      packages: filteredPackages,
     });
   } catch (error) {
     return handleApiError(error);

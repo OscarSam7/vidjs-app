@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db/prisma";
+import { normalizeReservationPolicy } from "@/lib/reservations/policy";
 
 export const dynamic = "force-dynamic";
 
@@ -205,8 +206,12 @@ export async function GET() {
             categories.push("FIESTAS");
           }
           if (!isPersonalParty && ((t._count?.reservationPackages || 0) > 0 || (t._count?.tables || 0) > 0)) {
-            categories.push("RESERVAS");
+            if (normalizeReservationPolicy(parsedSettings?.reservationPolicy).reservationMode !== "WALK_IN_ONLY") {
+              categories.push("RESERVAS");
+            }
           }
+
+          const reservationPolicy = normalizeReservationPolicy(parsedSettings?.reservationPolicy);
 
           return {
             id: t.id,
@@ -222,6 +227,7 @@ export async function GET() {
             rewardsCount: t._count?.clubRewards || 0,
             reservationPackagesCount: isPersonalParty ? 0 : t._count?.reservationPackages || 0,
             tablesCount: isPersonalParty ? 0 : t._count?.tables || 0,
+            reservationMode: reservationPolicy.reservationMode,
             isPersonalParty,
             allowCompanions,
             partyVisibility,

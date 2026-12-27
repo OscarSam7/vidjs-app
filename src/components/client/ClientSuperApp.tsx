@@ -156,6 +156,7 @@ interface ExploreData {
     rewardsCount: number;
     reservationPackagesCount?: number;
     tablesCount?: number;
+    reservationMode?: "BOTH" | "FREE_ONLY" | "PAID_ONLY" | "WALK_IN_ONLY";
     isPersonalParty?: boolean;
     allowCompanions?: boolean;
     partyVisibility?: "PUBLIC" | "PRIVATE";
@@ -1893,6 +1894,23 @@ export default function ClientSuperApp() {
                                     {v.rewardsCount} Premios Club
                                   </span>
                                 )}
+                                {v.reservationMode === "WALK_IN_ONLY" ? (
+                                  <span className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-[10px] font-bold text-amber-300">
+                                    🚶 Orden de Llegada
+                                  </span>
+                                ) : v.reservationMode === "FREE_ONLY" ? (
+                                  <span className="px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-bold text-emerald-300">
+                                    ✓ Reserva Gratis
+                                  </span>
+                                ) : v.reservationMode === "PAID_ONLY" ? (
+                                  <span className="px-2 py-0.5 rounded-md bg-purple-500/15 border border-purple-500/35 text-[10px] font-bold text-purple-300">
+                                    💎 Reserva VIP Paga
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 text-[10px] font-bold text-emerald-300">
+                                    ✓ Reserva Gratis &amp; VIP
+                                  </span>
+                                )}
                               </>
                             )}
                           </div>
@@ -1920,13 +1938,27 @@ export default function ClientSuperApp() {
                             </div>
                           ) : (
                             <>
-                              <Link
-                                href={`/reservas/${v.slug}`}
-                                className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-md transition-all"
-                              >
-                                <Calendar className="w-3.5 h-3.5" />
-                                <span>Reservar Mesa / Camarote</span>
-                              </Link>
+                              {v.reservationMode === "WALK_IN_ONLY" ? (
+                                <Link
+                                  href={`/reservas/${v.slug}`}
+                                  className="w-full py-2 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/45 text-amber-200 text-xs font-black flex items-center justify-center gap-1.5 transition-all"
+                                >
+                                  <Clock className="w-3.5 h-3.5" />
+                                  <span>Solo Orden de Llegada · Ver Local</span>
+                                </Link>
+                              ) : (
+                                <Link
+                                  href={`/reservas/${v.slug}`}
+                                  className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-md transition-all"
+                                >
+                                  <Calendar className="w-3.5 h-3.5" />
+                                  <span>
+                                    {v.reservationMode === "FREE_ONLY"
+                                      ? "Reservar Mesa Gratis"
+                                      : "Reservar Mesa / Camarote"}
+                                  </span>
+                                </Link>
+                              )}
 
                               <div className="flex items-center justify-between gap-2">
                                 <Link

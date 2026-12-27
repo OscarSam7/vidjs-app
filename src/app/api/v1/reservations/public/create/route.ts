@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { handleApiError, BadRequestError } from "@/lib/errors";
 import { realtimeBus } from "@/lib/realtime/event-bus";
+import { normalizeReservationPolicy } from "@/lib/reservations/policy";
 
 const createReservationSchema = z.object({
   venueId: z.string().min(1, "La sede es obligatoria"),
@@ -17,7 +18,7 @@ const createReservationSchema = z.object({
   birthdayPersonName: z.string().optional(),
   birthdayPhotoUrl: z.string().optional(),
   specialNotes: z.string().optional(),
-  paymentMethod: z.enum(["TRANSFER", "CASH_DOOR", "WHATSAPP"]).default("TRANSFER"),
+  paymentMethod: z.enum(["TRANSFER", "CASH_DOOR", "WHATSAPP", "FREE"]).default("TRANSFER"),
   paymentProofUrl: z.string().optional(),
 });
 
@@ -39,6 +40,20 @@ export async function POST(req: NextRequest) {
       throw new BadRequestError("Sede no encontrada");
     }
 
+    let parsedTenantSettings: Record<string, any> = {};
+    if (venue.tenant?.settings) {
+      try {
+        parsedTenantSettings = JSON.parse(venue.tenant.settings) || {};
+      } catch {}
+    }
+    const policy = normalizeReservationPolicy(parsedTenantSettings.reservationPolicy);
+
+    if (policy.reservationMode === "WALK_IN_ONLY") {
+      throw new BadRequestError(
+        policy.walkInNotice || "Este local atiende solamente por orden de llegada y no habilita reservas anticipadas."
+      );
+    }
+
     // 2. Resolver Mesa
     let assignedTableId = data.tableId;
     if (!assignedTableId) {
@@ -53,10 +68,10 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. Resolver Paquete y Decoración (si aplica)
-    let pricingType = "CLEAN_FEE";
+    let pricingType = "FREE";
     let totalAmountCents = 0;
     let creditAmountCents = 0;
-    let maxGuests = 6;
+    let maxGuests = policy.freeReservationMaxGuests || 6;
     let pkg = null;
     let deco = null;
 
@@ -66,7 +81,7 @@ export async function POST(req: NextRequest) {
         include: { decorations: true },
       });
 
-      if (!pkg || !pkg.active) {
+      if (!pkg || !pkg.active || pkg.tenantId !== venue.tenantId) {
         throw new BadRequestError("El paquete seleccionado no está disponible");
       }
 
@@ -84,11 +99,25 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if (policy.reservationMode === "FREE_ONLY" && totalAmountCents > 0) {
+      throw new BadRequestError("Este local solo acepta reservas anticipadas gratuitas.");
+    }
+
+    if (policy.reservationMode === "PAID_ONLY" && totalAmountCents <= 0) {
+      throw new BadRequestError("Este local requiere elegir una opción de reserva anticipada de pago.");
+    }
+
     // 4. Token de invitación único para compartir con amigos
     const inviteToken = `res_${Math.random().toString(36).substring(2, 7)}_${Date.now().toString(36)}`;
 
-    // 5. Estado de pago
-    const paymentStatus = data.paymentProofUrl ? "PENDING_REVIEW" : "PENDING";
+    // 5. Estado y modalidad de pago
+    const isFreeBooking = totalAmountCents === 0;
+    const effectivePaymentMethod = isFreeBooking ? "FREE" : data.paymentMethod === "FREE" ? "WHATSAPP" : data.paymentMethod;
+    const paymentStatus = isFreeBooking
+      ? "APPROVED"
+      : data.paymentProofUrl
+      ? "PENDING_REVIEW"
+      : "PENDING";
 
     // 6. Parsear fecha
     const parsedDate = new Date(data.reservationDate);
@@ -115,7 +144,7 @@ export async function POST(req: NextRequest) {
         totalAmountCents,
         creditAmountCents,
         creditRemainingCents: creditAmountCents,
-        paymentMethod: data.paymentMethod,
+        paymentMethod: effectivePaymentMethod,
         paymentStatus,
         paymentProofUrl: data.paymentProofUrl || null,
         reservationDate: parsedDate,

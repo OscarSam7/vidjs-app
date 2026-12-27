@@ -36,6 +36,13 @@ import {
   FloorPlanTableItem,
   normalizeFloorPlan,
 } from "@/components/reservations/VenueFloorPlanMap";
+import {
+  DEFAULT_RESERVATION_POLICY,
+  normalizeReservationPolicy,
+  type VenueReservationPolicy,
+} from "@/lib/reservations/policy";
+
+const FREE_BOOKING_SENTINEL = "__FREE_RESERVATION__";
 
 interface Decoration {
   id: string;
@@ -51,7 +58,7 @@ interface PackageItem {
   description?: string | null;
   imageUrl?: string | null;
   itemsIncluded: string[];
-  pricingType: "CLEAN_FEE" | "CREDIT_CONSUMPTION" | "FIXED_COMBO";
+  pricingType: "FREE" | "CLEAN_FEE" | "CREDIT_CONSUMPTION" | "FIXED_COMBO";
   priceCents: number;
   creditAmountCents: number;
   maxGuests: number;
@@ -75,6 +82,7 @@ interface VenueInfo {
   whatsappNumber: string | null;
   tables: FloorPlanTableItem[];
   floorPlan?: VenueFloorPlan;
+  reservationPolicy?: VenueReservationPolicy;
 }
 
 function ReservasClientContent() {
@@ -114,7 +122,7 @@ function ReservasClientContent() {
   const [specialNotes, setSpecialNotes] = useState("");
 
   // Payment State
-  const [paymentMethod, setPaymentMethod] = useState<"TRANSFER" | "CASH_DOOR" | "WHATSAPP">("TRANSFER");
+  const [paymentMethod, setPaymentMethod] = useState<"TRANSFER" | "CASH_DOOR" | "WHATSAPP" | "FREE">("TRANSFER");
   const [paymentProofUrl, setPaymentProofUrl] = useState("");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -168,12 +176,19 @@ function ReservasClientContent() {
             if (!stillAvail) setSelectedTableId(null);
           }
 
-          // Auto-select first birthday package or first package (only if none selected yet)
-          if (!selectedPackageId && data.packages?.length > 0) {
-            const bday = data.packages.find((p: PackageItem) => p.isBirthdayPackage) || data.packages[0];
-            setSelectedPackageId(bday.id);
-            if (bday.decorations?.length > 0) {
-              setSelectedDecorationId(bday.decorations[0].id);
+          // Auto-select option based on venue reservationPolicy and available packages
+          const pol = normalizeReservationPolicy(data.venue?.reservationPolicy);
+          if (!selectedPackageId) {
+            if (pol.reservationMode === "FREE_ONLY" && (!data.packages || data.packages.length === 0)) {
+              setSelectedPackageId(FREE_BOOKING_SENTINEL);
+            } else if (data.packages?.length > 0) {
+              const bday = data.packages.find((p: PackageItem) => p.isBirthdayPackage) || data.packages[0];
+              setSelectedPackageId(bday.id);
+              if (bday.decorations?.length > 0) {
+                setSelectedDecorationId(bday.decorations[0].id);
+              }
+            } else if (pol.reservationMode === "BOTH") {
+              setSelectedPackageId(FREE_BOOKING_SENTINEL);
             }
           }
         }
@@ -186,10 +201,17 @@ function ReservasClientContent() {
     fetchData();
   }, [venueParam, selectedDate]);
 
+  const reservationPolicy = useMemo(() => {
+    return normalizeReservationPolicy(venue?.reservationPolicy || DEFAULT_RESERVATION_POLICY);
+  }, [venue?.reservationPolicy]);
+
   // Selected Package Object
   const selectedPackage = useMemo(() => {
+    if (!selectedPackageId || selectedPackageId === FREE_BOOKING_SENTINEL) return null;
     return packages.find((p) => p.id === selectedPackageId) || null;
   }, [packages, selectedPackageId]);
+
+  const isFreeSelected = selectedPackageId === FREE_BOOKING_SENTINEL || (selectedPackage ? selectedPackage.priceCents === 0 : false);
 
   // Selected Decoration Object
   const selectedDecoration = useMemo(() => {
@@ -266,10 +288,11 @@ function ReservasClientContent() {
 
     setIsSubmitting(true);
     try {
+      const isFreeReservation = selectedPackageId === FREE_BOOKING_SENTINEL || totalAmount === 0;
       const payload = {
         venueId: venue.id,
         tableId: selectedTableId || undefined,
-        packageId: selectedPackageId || undefined,
+        packageId: selectedPackageId && selectedPackageId !== FREE_BOOKING_SENTINEL ? selectedPackageId : undefined,
         decorationId: selectedDecorationId || undefined,
         reservationDate: selectedDate,
         customerName: customerName.trim(),
@@ -279,8 +302,8 @@ function ReservasClientContent() {
         birthdayPersonName: birthdayPersonName.trim() || undefined,
         birthdayPhotoUrl: birthdayPhotoUrl || undefined,
         specialNotes: specialNotes.trim() || undefined,
-        paymentMethod,
-        paymentProofUrl: paymentProofUrl || undefined,
+        paymentMethod: isFreeReservation ? "FREE" : paymentMethod,
+        paymentProofUrl: !isFreeReservation && paymentProofUrl ? paymentProofUrl : undefined,
       };
 
       const res = await fetch("/api/v1/reservations/public/create", {
@@ -352,7 +375,9 @@ function ReservasClientContent() {
                 variant={confirmedReservation.paymentStatus === "APPROVED" ? "success" : "warning"}
                 className="text-[10px] uppercase"
               >
-                {confirmedReservation.paymentStatus === "APPROVED"
+                {confirmedReservation.totalAmountCents === 0 || confirmedReservation.paymentMethod === "FREE"
+                  ? "Reserva Gratuita Confirmada"
+                  : confirmedReservation.paymentStatus === "APPROVED"
                   ? "Pago Aprobado"
                   : confirmedReservation.paymentStatus === "PENDING_REVIEW"
                   ? "Comprobante en Revisión"
@@ -382,9 +407,13 @@ function ReservasClientContent() {
             {/* Package & Chosen Decoration with Photo */}
             <div className="bg-[#14233C] border border-[#263858] rounded-xl p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-white">{confirmedReservation.package?.name || "VIP"}</span>
+                <span className="text-xs font-bold text-white">
+                  {confirmedReservation.package?.name || "Reserva Anticipada Gratuita"}
+                </span>
                 <span className="text-xs font-black text-emerald-400">
-                  {formatMoney(confirmedReservation.totalAmountCents)}
+                  {confirmedReservation.totalAmountCents === 0
+                    ? "GRATIS (Gs. 0)"
+                    : formatMoney(confirmedReservation.totalAmountCents)}
                 </span>
               </div>
 
@@ -491,13 +520,58 @@ function ReservasClientContent() {
 
       {/* Main Container */}
       <main className="max-w-4xl mx-auto p-4 py-6 space-y-6">
+        {reservationPolicy.reservationMode === "WALK_IN_ONLY" ? (
+          <div className="bg-[#0F1E36] border border-amber-500/40 rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-2xl">
+            <div className="w-16 h-16 rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center mx-auto text-amber-300">
+              <Clock className="w-8 h-8" />
+            </div>
+            <div className="space-y-2 max-w-lg mx-auto">
+              <span className="inline-flex px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[11px] font-black uppercase tracking-wider">
+                Sin Reservas Anticipadas • Orden de Llegada
+              </span>
+              <h2 className="text-2xl font-black text-white">
+                {venue?.name || "Este local"} atiende por orden de llegada
+              </h2>
+              <p className="text-sm text-slate-300 leading-relaxed">
+                {reservationPolicy.walkInNotice}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <a
+                href={`/guest?venue=${venue?.tenantSlug || ""}`}
+                className="px-5 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 text-white text-xs font-black inline-flex items-center gap-2 shadow-lg"
+              >
+                <span>Ya estoy en el local (Ver Carta / Música)</span>
+                <ArrowRight className="w-4 h-4" />
+              </a>
+              {venue?.whatsappNumber && (
+                <a
+                  href={`https://wa.me/${venue.whatsappNumber.replace(/[^0-9]/g, "")}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-5 py-3 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/50 text-emerald-200 text-xs font-black inline-flex items-center gap-2"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span>Consultar por WhatsApp</span>
+                </a>
+              )}
+              <a
+                href="/app"
+                className="px-5 py-3 rounded-xl bg-[#0A1322] hover:bg-slate-800 border border-[#263858] text-slate-300 text-xs font-bold"
+              >
+                Explorar otros locales
+              </a>
+            </div>
+          </div>
+        ) : (
+        <>
         {/* Step Indicator */}
         <div className="flex items-center justify-between bg-[#0A1322] border border-[#263858] p-2.5 rounded-2xl">
           {[
-            { num: 1, label: "Paquete & Fecha" },
+            { num: 1, label: "Opción & Fecha" },
             { num: 2, label: "Decoración con Foto" },
             { num: 3, label: "Tus Datos" },
-            { num: 4, label: "Pago & Confirmación" },
+            { num: 4, label: "Confirmación" },
           ].map((s) => (
             <div
               key={s.num}
@@ -601,6 +675,62 @@ function ReservasClientContent() {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {(reservationPolicy.reservationMode === "BOTH" ||
+                  reservationPolicy.reservationMode === "FREE_ONLY") && (
+                  <div
+                    onClick={() => {
+                      setSelectedPackageId(FREE_BOOKING_SENTINEL);
+                      setSelectedDecorationId(null);
+                    }}
+                    className={`relative bg-[#0F1E36] border rounded-2xl overflow-hidden cursor-pointer transition-all flex flex-col justify-between ${
+                      selectedPackageId === FREE_BOOKING_SENTINEL
+                        ? "border-emerald-400 ring-2 ring-emerald-400/35 shadow-xl shadow-emerald-500/15"
+                        : "border-[#263858] hover:border-emerald-500/50"
+                    }`}
+                  >
+                    <div className="p-4 pb-2 flex items-start justify-between gap-2">
+                      <span className="bg-emerald-950/80 border border-emerald-400/60 text-emerald-200 text-[10px] font-black px-2.5 py-0.5 rounded-full">
+                        ✓ RESERVA ANTICIPADA GRATUITA
+                      </span>
+                      <div
+                        className={`w-5 h-5 rounded-full border flex items-center justify-center ${
+                          selectedPackageId === FREE_BOOKING_SENTINEL
+                            ? "bg-emerald-500 border-emerald-400 text-white"
+                            : "border-slate-600 bg-black/40"
+                        }`}
+                      >
+                        {selectedPackageId === FREE_BOOKING_SENTINEL && <Check className="w-3.5 h-3.5" />}
+                      </div>
+                    </div>
+
+                    <div className="px-4 py-2 space-y-1">
+                      <h3 className="text-base font-black text-white">Reserva de Mesa Estándar (Sin Seña)</h3>
+                      <p className="text-xs text-slate-300">{reservationPolicy.freeReservationNote}</p>
+                    </div>
+
+                    <div className="mx-4 my-2 p-3 bg-[#0A1322] border border-[#263858] rounded-xl flex items-center justify-between">
+                      <div>
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Costo de Reserva</span>
+                        <span className="text-lg font-black text-emerald-400">GRATIS (Gs. 0)</span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-[10px] uppercase font-bold text-slate-400 block">Capacidad</span>
+                        <span className="text-xs font-bold text-purple-300 flex items-center justify-end gap-1">
+                          <Users className="w-3.5 h-3.5" />
+                          Hasta {reservationPolicy.freeReservationMaxGuests} pers.
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="p-3 bg-[#0A1322] border-t border-[#263858] flex items-center justify-between text-xs">
+                      <span className="text-[11px] text-emerald-300 font-bold">
+                        Confirmación inmediata sin comprobante
+                      </span>
+                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                    </div>
+                  </div>
+                )}
+
                 {packages.map((pkg) => {
                   const isSelected = selectedPackageId === pkg.id;
                   return (
@@ -666,7 +796,9 @@ function ReservasClientContent() {
                       <div className="mx-4 my-2 p-3 bg-[#0A1322] border border-[#263858] rounded-xl flex items-center justify-between">
                         <div>
                           <span className="text-[10px] uppercase font-bold text-slate-400 block">Total a Pagar</span>
-                          <span className="text-lg font-black text-white">{formatMoney(pkg.priceCents)}</span>
+                          <span className={`text-lg font-black ${pkg.priceCents === 0 ? "text-emerald-400" : "text-white"}`}>
+                            {pkg.priceCents === 0 ? "GRATIS (Gs. 0)" : formatMoney(pkg.priceCents)}
+                          </span>
                           {pkg.pricingType === "CREDIT_CONSUMPTION" && (
                             <span className="text-[10px] font-bold text-emerald-400 block">
                               Recibes {formatMoney(pkg.creditAmountCents)} de saldo en mesa
@@ -762,11 +894,18 @@ function ReservasClientContent() {
               <Button
                 type="button"
                 variant="primary"
-                onClick={() => setStep(2)}
+                onClick={() => {
+                  const hasDecorations = Boolean(selectedPackage?.decorations && selectedPackage.decorations.length > 0);
+                  setStep(hasDecorations ? 2 : 3);
+                }}
                 disabled={!selectedPackageId}
                 className="bg-purple-600 hover:bg-purple-500 text-white font-bold text-sm px-6 py-3 rounded-xl flex items-center gap-2 shadow-lg shadow-purple-600/30"
               >
-                <span>Continuar a Decoración & Fotos</span>
+                <span>
+                  {selectedPackage?.decorations && selectedPackage.decorations.length > 0
+                    ? "Continuar a Decoración & Fotos"
+                    : "Continuar a Mis Datos"}
+                </span>
                 <ArrowRight className="w-4 h-4" />
               </Button>
             </div>
@@ -1073,7 +1212,10 @@ function ReservasClientContent() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setStep(2)}
+                onClick={() => {
+                  const hasDecorations = Boolean(selectedPackage?.decorations && selectedPackage.decorations.length > 0);
+                  setStep(hasDecorations ? 2 : 1);
+                }}
                 className="border-[#263858] text-slate-300 text-xs px-4"
               >
                 Volver
@@ -1110,14 +1252,18 @@ function ReservasClientContent() {
               <div className="bg-[#0A1322] border border-[#263858] rounded-2xl p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <span className="text-base font-black text-white">{selectedPackage?.name}</span>
+                    <span className="text-base font-black text-white">
+                      {selectedPackage?.name || "Reserva Anticipada Gratuita (Sin Seña)"}
+                    </span>
                     <span className="text-xs text-slate-400 block">
                       Fecha: {new Date(selectedDate).toLocaleDateString("es-PY", { weekday: "long", day: "numeric", month: "long" })}
                     </span>
                   </div>
                   <div className="text-right">
                     <span className="text-[10px] text-slate-400 uppercase block font-bold">Total a Abonar</span>
-                    <span className="text-xl font-black text-emerald-400">{formatMoney(totalAmount)}</span>
+                    <span className="text-xl font-black text-emerald-400">
+                      {totalAmount === 0 ? "GRATIS (Gs. 0)" : formatMoney(totalAmount)}
+                    </span>
                   </div>
                 </div>
 
@@ -1142,7 +1288,19 @@ function ReservasClientContent() {
                 )}
               </div>
 
-              {/* Payment Methods */}
+              {/* Payment Methods (omitido cuando la reserva es gratuita) */}
+              {totalAmount === 0 || isFreeSelected ? (
+                <div className="p-4 rounded-2xl bg-emerald-950/35 border border-emerald-500/45 flex items-center gap-3 text-xs text-emerald-200">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <div>
+                    <span className="font-black text-white block">Reserva Anticipada Gratuita</span>
+                    <span className="text-emerald-200/85">
+                      No requiere pago ni comprobante previo. Al confirmar se genera tu pase QR al instante.
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <>
               <div className="space-y-3 pt-2">
                 <label className="text-xs font-bold text-white block">Selecciona la Modalidad de Pago:</label>
                 <div className="grid grid-cols-2 gap-3">
@@ -1264,6 +1422,8 @@ function ReservasClientContent() {
                   </div>
                 </div>
               )}
+                </>
+              )}
             </div>
 
             {/* Navigation and Submit Button */}
@@ -1297,6 +1457,8 @@ function ReservasClientContent() {
               </Button>
             </div>
           </div>
+        )}
+        </>
         )}
       </main>
 

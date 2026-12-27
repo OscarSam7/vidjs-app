@@ -17,7 +17,7 @@ const updatePackageSchema = z.object({
   description: z.string().optional(),
   imageUrl: z.string().optional(),
   itemsIncluded: z.array(z.string()).optional(),
-  pricingType: z.enum(["CLEAN_FEE", "CREDIT_CONSUMPTION", "FIXED_COMBO"]).optional(),
+  pricingType: z.enum(["FREE", "CLEAN_FEE", "CREDIT_CONSUMPTION", "FIXED_COMBO"]).optional(),
   priceCents: z.coerce.number().int().min(0).optional(),
   creditAmountCents: z.coerce.number().int().min(0).optional(),
   maxGuests: z.coerce.number().int().min(1).optional(),

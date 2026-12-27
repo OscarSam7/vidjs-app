@@ -45,6 +45,12 @@ import {
   FloorPlanTableItem,
   DEFAULT_FLOOR_LANDMARKS,
 } from "@/components/reservations/VenueFloorPlanMap";
+import {
+  DEFAULT_RESERVATION_POLICY,
+  normalizeReservationPolicy,
+  type ReservationMode,
+  type VenueReservationPolicy,
+} from "@/lib/reservations/policy";
 
 interface Decoration {
   id?: string;
@@ -60,7 +66,7 @@ interface PackageItem {
   description?: string | null;
   imageUrl?: string | null;
   itemsIncluded: string[];
-  pricingType: "CLEAN_FEE" | "CREDIT_CONSUMPTION" | "FIXED_COMBO";
+  pricingType: "FREE" | "CLEAN_FEE" | "CREDIT_CONSUMPTION" | "FIXED_COMBO";
   priceCents: number;
   creditAmountCents: number;
   maxGuests: number;
@@ -81,6 +87,7 @@ interface VenueSettings {
   bankTaxId: string | null;
   bankAlias: string | null;
   whatsappNumber: string | null;
+  reservationPolicy?: VenueReservationPolicy;
 }
 
 export default function ReservationsDashboardPage() {
@@ -112,7 +119,7 @@ export default function ReservationsDashboardPage() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [imageUrl, setImageUrl] = useState("");
-  const [pricingType, setPricingType] = useState<"CLEAN_FEE" | "CREDIT_CONSUMPTION" | "FIXED_COMBO">("FIXED_COMBO");
+  const [pricingType, setPricingType] = useState<"FREE" | "CLEAN_FEE" | "CREDIT_CONSUMPTION" | "FIXED_COMBO">("FIXED_COMBO");
   const [price, setPrice] = useState(500000);
   const [creditAmount, setCreditAmount] = useState(500000);
   const [maxGuests, setMaxGuests] = useState(8);
@@ -215,6 +222,10 @@ export default function ReservationsDashboardPage() {
   const [bankTaxId, setBankTaxId] = useState("");
   const [bankAlias, setBankAlias] = useState("");
   const [whatsappNumber, setWhatsappNumber] = useState("");
+  const [reservationMode, setReservationMode] = useState<ReservationMode>(DEFAULT_RESERVATION_POLICY.reservationMode);
+  const [freeReservationMaxGuests, setFreeReservationMaxGuests] = useState<number>(DEFAULT_RESERVATION_POLICY.freeReservationMaxGuests);
+  const [freeReservationNote, setFreeReservationNote] = useState<string>(DEFAULT_RESERVATION_POLICY.freeReservationNote);
+  const [walkInNotice, setWalkInNotice] = useState<string>(DEFAULT_RESERVATION_POLICY.walkInNotice);
 
   // Load Data
   const loadData = async () => {
@@ -237,6 +248,11 @@ export default function ReservationsDashboardPage() {
         setBankTaxId(dataSet.settings.bankTaxId || "");
         setBankAlias(dataSet.settings.bankAlias || "");
         setWhatsappNumber(dataSet.settings.whatsappNumber || "");
+        const pol = normalizeReservationPolicy(dataSet.settings.reservationPolicy);
+        setReservationMode(pol.reservationMode);
+        setFreeReservationMaxGuests(pol.freeReservationMaxGuests);
+        setFreeReservationNote(pol.freeReservationNote);
+        setWalkInNotice(pol.walkInNotice);
       }
     } catch (err) {
       console.error("Error cargando paquetes y settings:", err);
@@ -393,12 +409,12 @@ export default function ReservationsDashboardPage() {
     setIsSaving(true);
     setStatusMessage(null);
 
-    const payload = {
+      const payload = {
       name,
       description,
       imageUrl,
       pricingType,
-      priceCents: Number(price),
+      priceCents: pricingType === "FREE" ? 0 : Number(price),
       creditAmountCents: pricingType === "CREDIT_CONSUMPTION" ? Number(creditAmount) : 0,
       maxGuests: Number(maxGuests),
       isBirthdayPackage,
@@ -456,9 +472,9 @@ export default function ReservationsDashboardPage() {
     }
   };
 
-  // Save Bank & WhatsApp Settings
-  const handleSaveSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
+  // Save Bank, WhatsApp & Reservation Mode Settings
+  const handleSaveSettings = async (e?: React.FormEvent, overrideMode?: ReservationMode) => {
+    if (e) e.preventDefault();
     setIsSaving(true);
     setStatusMessage(null);
 
@@ -473,6 +489,12 @@ export default function ReservationsDashboardPage() {
           bankTaxId,
           bankAlias,
           whatsappNumber,
+          reservationPolicy: {
+            reservationMode: overrideMode || reservationMode,
+            freeReservationMaxGuests,
+            freeReservationNote,
+            walkInNotice,
+          },
         }),
       });
 
@@ -482,7 +504,7 @@ export default function ReservationsDashboardPage() {
       } else {
         setStatusMessage({
           type: "success",
-          text: "Datos bancarios y canal WhatsApp guardados correctamente",
+          text: "Modalidad de reservas, datos bancarios y canal WhatsApp guardados correctamente",
         });
       }
     } catch {
@@ -616,7 +638,7 @@ export default function ReservationsDashboardPage() {
           }`}
         >
           <Building2 className="w-4 h-4 text-emerald-400" />
-          <span>Datos Bancarios (Transferencias) & WhatsApp</span>
+          <span>Modalidad de Reservas, Pagos &amp; WhatsApp</span>
         </button>
       </div>
 
@@ -739,14 +761,18 @@ export default function ReservationsDashboardPage() {
                         )}
                         <span
                           className={`text-[10px] font-bold px-2 py-0.5 rounded-full text-white shadow ${
-                            pkg.pricingType === "CLEAN_FEE"
+                            pkg.pricingType === "FREE" || pkg.priceCents === 0
+                              ? "bg-emerald-600/95"
+                              : pkg.pricingType === "CLEAN_FEE"
                               ? "bg-blue-600/90"
                               : pkg.pricingType === "CREDIT_CONSUMPTION"
-                              ? "bg-emerald-600/90"
+                              ? "bg-teal-600/90"
                               : "bg-purple-600/90"
                           }`}
                         >
-                          {pkg.pricingType === "CLEAN_FEE"
+                          {pkg.pricingType === "FREE" || pkg.priceCents === 0
+                            ? "Reserva Gratuita ($0)"
+                            : pkg.pricingType === "CLEAN_FEE"
                             ? "Alquiler Puro"
                             : pkg.pricingType === "CREDIT_CONSUMPTION"
                             ? "100% Consumo"
@@ -1115,9 +1141,133 @@ export default function ReservationsDashboardPage() {
         </div>
       )}
 
-      {/* TAB 3: BANK TRANSFERS & WHATSAPP SETTINGS */}
+      {/* TAB 3: MODALIDAD DE RESERVAS, TRANSFERENCIAS & WHATSAPP */}
       {activeTab === "settings" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="space-y-6">
+          {/* MODALIDAD DE RESERVAS DEL LOCAL */}
+          <div className="bg-[#0F1E36] border border-[#263858] rounded-2xl p-6 shadow-md space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-white flex items-center gap-2">
+                  <Calendar className="w-5 h-5 text-amber-400" />
+                  <span>Modalidad de Atención y Reservas del Local</span>
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Define cómo pueden reservar tus clientes desde la Super App y el portal `/reservas`.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={isSaving}
+                onClick={() => handleSaveSettings()}
+                className="bg-amber-500 hover:bg-amber-400 text-black font-black text-xs px-4 py-2 rounded-xl"
+              >
+                {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Guardar Modalidad"}
+              </Button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {[
+                {
+                  id: "BOTH" as ReservationMode,
+                  title: "Gratuitas y de Pago",
+                  desc: "Habilita reservas anticipadas gratuitas (sin seña) y paquetes VIP de pago.",
+                  badge: "COMPLETO",
+                },
+                {
+                  id: "FREE_ONLY" as ReservationMode,
+                  title: "Solo Reservas Gratuitas",
+                  desc: "Reservas anticipadas sin costo ni seña previa para el cliente.",
+                  badge: "GRATIS",
+                },
+                {
+                  id: "PAID_ONLY" as ReservationMode,
+                  title: "Solo Reservas de Pago",
+                  desc: "Exige elegir un paquete o camarote VIP con pago/consumo mínimo.",
+                  badge: "DE PAGO",
+                },
+                {
+                  id: "WALK_IN_ONLY" as ReservationMode,
+                  title: "Solo por Orden de Llegada",
+                  desc: "Deshabilita reservas anticipadas online; atención directa en puerta.",
+                  badge: "SIN RESERVA",
+                },
+              ].map((opt) => {
+                const activeOpt = reservationMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setReservationMode(opt.id)}
+                    className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+                      activeOpt
+                        ? "bg-purple-950/60 border-amber-400 ring-2 ring-amber-400/30 text-white shadow-lg"
+                        : "bg-[#0A1322] border-[#263858] hover:border-slate-500 text-slate-300"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300">
+                        {opt.badge}
+                      </span>
+                      {activeOpt && <CheckCircle2 className="w-4 h-4 text-amber-400 shrink-0" />}
+                    </div>
+                    <div>
+                      <div className="text-sm font-black text-white">{opt.title}</div>
+                      <p className="text-[11px] text-slate-400 mt-1 leading-snug">{opt.desc}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {(reservationMode === "BOTH" || reservationMode === "FREE_ONLY") && (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 bg-[#0A1322] border border-[#263858] rounded-xl p-4">
+                <div>
+                  <label className="text-xs font-semibold text-slate-300 block mb-1">
+                    Máx. personas (Reserva Gratuita)
+                  </label>
+                  <Input
+                    type="number"
+                    min="1"
+                    max="50"
+                    value={freeReservationMaxGuests}
+                    onChange={(e) => setFreeReservationMaxGuests(Number(e.target.value) || 6)}
+                    className="bg-[#0F1E36] border-[#263858] text-white text-xs font-mono"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="text-xs font-semibold text-slate-300 block mb-1">
+                    Condición / Nota para Reserva Gratuita (visible al cliente)
+                  </label>
+                  <Input
+                    type="text"
+                    value={freeReservationNote}
+                    onChange={(e) => setFreeReservationNote(e.target.value)}
+                    placeholder="Ej: Sin seña. Tolerancia de llegada hasta las 22:00 hs."
+                    className="bg-[#0F1E36] border-[#263858] text-white text-xs"
+                  />
+                </div>
+              </div>
+            )}
+
+            {reservationMode === "WALK_IN_ONLY" && (
+              <div className="bg-amber-950/30 border border-amber-500/40 rounded-xl p-4">
+                <label className="text-xs font-semibold text-amber-200 block mb-1">
+                  Aviso visible cuando un cliente entre a Reservas ("Por orden de llegada")
+                </label>
+                <Input
+                  type="text"
+                  value={walkInNotice}
+                  onChange={(e) => setWalkInNotice(e.target.value)}
+                  placeholder="Este local atiende solamente por orden de llegada..."
+                  className="bg-[#0A1322] border-amber-500/40 text-white text-xs"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Bank Account Form */}
           <div className="bg-[#0F1E36] border border-[#263858] rounded-2xl p-6 shadow-md space-y-4">
             <div className="flex items-center gap-2 mb-2">
@@ -1276,6 +1426,7 @@ export default function ReservationsDashboardPage() {
               </div>
             </div>
           </div>
+          </div>
         </div>
       )}
 
@@ -1402,8 +1553,23 @@ export default function ReservationsDashboardPage() {
                   <label className="text-xs font-semibold text-slate-300 block mb-1">Modalidad de Cobro</label>
                   <VipSelectModal
                     value={pricingType}
-                    onChange={(val) => setPricingType(val as any)}
+                    onChange={(val) => {
+                      const next = val as "FREE" | "CLEAN_FEE" | "CREDIT_CONSUMPTION" | "FIXED_COMBO";
+                      setPricingType(next);
+                      if (next === "FREE") {
+                        setPrice(0);
+                        setCreditAmount(0);
+                      }
+                    }}
                     options={[
+                      {
+                        value: "FREE",
+                        label: "Reserva Anticipada Gratuita (Gs. 0)",
+                        subtitle: "Reserva sin costo ni seña para mesas o cumpleaños",
+                        badge: "GRATIS",
+                        badgeTone: "bg-emerald-500/20 text-emerald-300 border-emerald-500/40",
+                        icon: CheckCircle2,
+                      },
                       {
                         value: "FIXED_COMBO",
                         label: "Combo Cerrado (Bebidas incluidas)",
