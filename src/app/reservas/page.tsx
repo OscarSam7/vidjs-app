@@ -184,7 +184,7 @@ function ReservasClientContent() {
             } else if (data.packages?.length > 0) {
               const bday = data.packages.find((p: PackageItem) => p.isBirthdayPackage) || data.packages[0];
               setSelectedPackageId(bday.id);
-              if (bday.decorations?.length > 0) {
+              if (occasion === "CUMPLEAÑOS" && bday.decorations?.length > 0) {
                 setSelectedDecorationId(bday.decorations[0].id);
               }
             } else if (pol.reservationMode === "BOTH") {
@@ -213,11 +213,16 @@ function ReservasClientContent() {
 
   const isFreeSelected = selectedPackageId === FREE_BOOKING_SENTINEL || (selectedPackage ? selectedPackage.priceCents === 0 : false);
 
-  // Selected Decoration Object
+  const isBirthdayOccasion = occasion === "CUMPLEAÑOS";
+
+  // Selected Decoration Object (exclusivo para reservas de cumpleaños)
   const selectedDecoration = useMemo(() => {
-    if (!selectedPackage || !selectedDecorationId) return null;
+    if (!isBirthdayOccasion || !selectedPackage || !selectedDecorationId) return null;
     return selectedPackage.decorations.find((d) => d.id === selectedDecorationId) || null;
-  }, [selectedPackage, selectedDecorationId]);
+  }, [isBirthdayOccasion, selectedPackage, selectedDecorationId]);
+
+  const canChooseDecorations =
+    isBirthdayOccasion && Boolean(selectedPackage?.decorations && selectedPackage.decorations.length > 0);
 
   // Calculate Total
   const totalAmount = useMemo(() => {
@@ -293,14 +298,15 @@ function ReservasClientContent() {
         venueId: venue.id,
         tableId: selectedTableId || undefined,
         packageId: selectedPackageId && selectedPackageId !== FREE_BOOKING_SENTINEL ? selectedPackageId : undefined,
-        decorationId: selectedDecorationId || undefined,
+        occasion,
+        decorationId: isBirthdayOccasion ? selectedDecorationId || undefined : undefined,
         reservationDate: selectedDate,
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         customerEmail: customerEmail.trim() || undefined,
         customerDoc: customerDoc.trim() || undefined,
-        birthdayPersonName: birthdayPersonName.trim() || undefined,
-        birthdayPhotoUrl: birthdayPhotoUrl || undefined,
+        birthdayPersonName: isBirthdayOccasion ? birthdayPersonName.trim() || undefined : undefined,
+        birthdayPhotoUrl: isBirthdayOccasion ? birthdayPhotoUrl || undefined : undefined,
         specialNotes: specialNotes.trim() || undefined,
         paymentMethod: isFreeReservation ? "FREE" : paymentMethod,
         paymentProofUrl: !isFreeReservation && paymentProofUrl ? paymentProofUrl : undefined,
@@ -567,12 +573,19 @@ function ReservasClientContent() {
         <>
         {/* Step Indicator */}
         <div className="flex items-center justify-between bg-[#0A1322] border border-[#263858] p-2.5 rounded-2xl">
-          {[
-            { num: 1, label: "Opción & Fecha" },
-            { num: 2, label: "Decoración con Foto" },
-            { num: 3, label: "Tus Datos" },
-            { num: 4, label: "Confirmación" },
-          ].map((s) => (
+          {(isBirthdayOccasion
+            ? [
+                { num: 1, display: 1, label: "Opción & Fecha" },
+                { num: 2, display: 2, label: "Decoración con Foto" },
+                { num: 3, display: 3, label: "Tus Datos" },
+                { num: 4, display: 4, label: "Confirmación" },
+              ]
+            : [
+                { num: 1, display: 1, label: "Opción & Fecha" },
+                { num: 3, display: 2, label: "Tus Datos" },
+                { num: 4, display: 3, label: "Confirmación" },
+              ]
+          ).map((s) => (
             <div
               key={s.num}
               onClick={() => {
@@ -588,7 +601,7 @@ function ReservasClientContent() {
             >
               <div className="text-[10px] sm:text-xs flex items-center justify-center gap-1">
                 <span className="w-4 h-4 rounded-full bg-black/30 flex items-center justify-center text-[10px]">
-                  {step > s.num ? "✓" : s.num}
+                  {step > s.num ? "✓" : s.display}
                 </span>
                 <span className="hidden sm:inline">{s.label}</span>
               </div>
@@ -619,10 +632,18 @@ function ReservasClientContent() {
                     type="button"
                     onClick={() => {
                       setOccasion(occ.id);
-                      // If user selects Cumpleaños, prioritize birthday package
                       if (occ.id === "CUMPLEAÑOS") {
                         const bdayPkg = packages.find((p) => p.isBirthdayPackage);
-                        if (bdayPkg) setSelectedPackageId(bdayPkg.id);
+                        if (bdayPkg) {
+                          setSelectedPackageId(bdayPkg.id);
+                          if (bdayPkg.decorations?.length > 0) {
+                            setSelectedDecorationId(bdayPkg.decorations[0].id);
+                          }
+                        } else if (selectedPackage?.decorations?.length) {
+                          setSelectedDecorationId(selectedPackage.decorations[0].id);
+                        }
+                      } else {
+                        setSelectedDecorationId(null);
                       }
                     }}
                     className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all flex items-center gap-1.5 ${
@@ -738,7 +759,7 @@ function ReservasClientContent() {
                       key={pkg.id}
                       onClick={() => {
                         setSelectedPackageId(pkg.id);
-                        if (pkg.decorations && pkg.decorations.length > 0) {
+                        if (isBirthdayOccasion && pkg.decorations && pkg.decorations.length > 0) {
                           setSelectedDecorationId(pkg.decorations[0].id);
                         } else {
                           setSelectedDecorationId(null);
@@ -836,17 +857,19 @@ function ReservasClientContent() {
                         </div>
                       )}
 
-                      {/* Decorations preview count */}
-                      <div className="p-3 bg-[#0A1322] border-t border-[#263858] flex items-center justify-between text-xs">
-                        <span className="text-[11px] text-pink-300 font-bold flex items-center gap-1">
-                          <ImageIcon className="w-3.5 h-3.5 text-pink-400" />
-                          <span>{pkg.decorations?.length || 0} estilos de decoración con fotos</span>
-                        </span>
-                        <span className="text-[11px] text-slate-400 font-semibold flex items-center gap-1">
-                          <span>Elegir estilo</span>
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </span>
-                      </div>
+                      {/* Decorations preview count (solo visible en reservas de cumpleaños) */}
+                      {isBirthdayOccasion && (pkg.decorations?.length || 0) > 0 && (
+                        <div className="p-3 bg-[#0A1322] border-t border-[#263858] flex items-center justify-between text-xs">
+                          <span className="text-[11px] text-pink-300 font-bold flex items-center gap-1">
+                            <ImageIcon className="w-3.5 h-3.5 text-pink-400" />
+                            <span>{pkg.decorations?.length || 0} estilos de decoración con fotos</span>
+                          </span>
+                          <span className="text-[11px] text-slate-400 font-semibold flex items-center gap-1">
+                            <span>Elegir estilo</span>
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </span>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -897,14 +920,13 @@ function ReservasClientContent() {
                 type="button"
                 variant="primary"
                 onClick={() => {
-                  const hasDecorations = Boolean(selectedPackage?.decorations && selectedPackage.decorations.length > 0);
-                  setStep(hasDecorations ? 2 : 3);
+                  setStep(canChooseDecorations ? 2 : 3);
                 }}
                 disabled={!selectedPackageId}
                 className="bg-purple-600 hover:bg-purple-500 text-white font-bold text-sm px-6 py-3 rounded-xl flex items-center gap-2 shadow-lg shadow-purple-600/30"
               >
                 <span>
-                  {selectedPackage?.decorations && selectedPackage.decorations.length > 0
+                  {canChooseDecorations
                     ? "Continuar a Decoración & Fotos"
                     : "Continuar a Mis Datos"}
                 </span>
@@ -914,8 +936,8 @@ function ReservasClientContent() {
           </div>
         )}
 
-        {/* STEP 2: SELECTOR VISUAL DE DECORACIONES CON FOTOS */}
-        {step === 2 && (
+        {/* STEP 2: SELECTOR VISUAL DE DECORACIONES CON FOTOS (SOLO CUMPLEAÑOS) */}
+        {step === 2 && isBirthdayOccasion && (
           <div className="space-y-6 animate-in fade-in duration-300">
             <div className="bg-[#0F1E36] border border-[#263858] p-5 rounded-2xl space-y-4">
               <div>
@@ -1117,7 +1139,7 @@ function ReservasClientContent() {
               </div>
 
               {/* SPECIAL BIRTHDAY SECTION IF APPLICABLE */}
-              {(selectedPackage?.isBirthdayPackage || occasion === "CUMPLEAÑOS") && (
+              {isBirthdayOccasion && (
                 <div className="mt-4 p-4 bg-pink-950/20 border border-pink-800/40 rounded-2xl space-y-3.5">
                   <div className="flex items-center gap-2">
                     <Gift className="w-5 h-5 text-pink-400" />
@@ -1215,8 +1237,7 @@ function ReservasClientContent() {
                 type="button"
                 variant="outline"
                 onClick={() => {
-                  const hasDecorations = Boolean(selectedPackage?.decorations && selectedPackage.decorations.length > 0);
-                  setStep(hasDecorations ? 2 : 1);
+                  setStep(canChooseDecorations ? 2 : 1);
                 }}
                 className="border-[#263858] text-slate-300 text-xs px-4"
               >

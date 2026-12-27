@@ -9,6 +9,7 @@ const createReservationSchema = z.object({
   venueId: z.string().min(1, "La sede es obligatoria"),
   tableId: z.string().optional(),
   packageId: z.string().optional(),
+  occasion: z.string().optional(),
   decorationId: z.string().optional(),
   reservationDate: z.string().min(1, "La fecha de reserva es requerida"),
   customerName: z.string().min(2, "El nombre del titular es requerido"),
@@ -67,7 +68,8 @@ export async function POST(req: NextRequest) {
       assignedTableId = vipTable.id;
     }
 
-    // 3. Resolver Paquete y Decoración (si aplica)
+    // 3. Resolver Paquete y Decoración (decoraciones solo aplican en reservas de cumpleaños)
+    const isBirthdayOccasion = !data.occasion || data.occasion === "CUMPLEAÑOS";
     let pricingType = "FREE";
     let totalAmountCents = 0;
     let creditAmountCents = 0;
@@ -90,8 +92,8 @@ export async function POST(req: NextRequest) {
       creditAmountCents = pkg.creditAmountCents || 0;
       maxGuests = pkg.maxGuests;
 
-      // Si seleccionó opción de decoración
-      if (data.decorationId) {
+      // Si seleccionó opción de decoración y corresponde a reserva de cumpleaños
+      if (isBirthdayOccasion && data.decorationId) {
         deco = pkg.decorations.find((d) => d.id === data.decorationId);
         if (deco && deco.extraPriceCents > 0) {
           totalAmountCents += deco.extraPriceCents;
@@ -132,7 +134,7 @@ export async function POST(req: NextRequest) {
         venueId: venue.id,
         tableId: assignedTableId,
         packageId: data.packageId || null,
-        decorationId: data.decorationId || null,
+        decorationId: isBirthdayOccasion && deco ? deco.id : null,
         customerName: data.customerName.trim(),
         customerPhone: data.customerPhone.trim(),
         customerEmail: data.customerEmail ? data.customerEmail.trim() : null,
