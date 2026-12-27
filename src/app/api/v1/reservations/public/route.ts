@@ -17,8 +17,10 @@ export async function GET(req: NextRequest) {
     if (venueSlug) {
       venue = await prisma.venue.findFirst({
         where: {
+          active: true,
           OR: [{ id: venueSlug }, { slug: venueSlug }, { tenant: { slug: venueSlug } }],
         },
+        orderBy: { createdAt: "asc" },
         include: {
           tenant: { select: { id: true, name: true, slug: true, logoUrl: true, settings: true } },
           tables: {
@@ -149,7 +151,6 @@ export async function GET(req: NextRequest) {
       prisma.tableReservation.findMany({
         where: {
           venueId: venue.id,
-          tableId: { not: null },
           reservationDate: { gte: startOfDay, lte: endOfDay },
           status: { in: ["PENDING_PAYMENT", "CONFIRMED", "CHECKED_IN"] },
         },
