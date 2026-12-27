@@ -42,6 +42,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Megaphone,
+  ListMusic,
 } from "lucide-react";
 import { CynkoLogo } from "@/components/ui/ZynkoLogo";
 import { QRCodeImage } from "@/components/ui/QRCodeImage";
@@ -2266,13 +2267,24 @@ export default function ClientSuperApp() {
                   <div className="flex items-center gap-2 text-zinc-200">
                     <Headphones className="w-4 h-4 text-amber-400 shrink-0" />
                     <span>
-                      <strong className="text-white">Cabina DJ de {client.name}:</strong> busca temas en YouTube o carga MP3/MP4 en la{" "}
+                      <strong className="text-white">Cabina DJ de {client.name}:</strong> elige de todas las{" "}
+                      <strong className="text-amber-300">Playlists &amp; Géneros</strong>, busca en YouTube o carga MP3/MP4 en la{" "}
                       <strong className="text-purple-300">Bandeja A</strong> y <strong className="text-cyan-300">Bandeja B</strong>.
                     </span>
                   </div>
-                  <span className="text-[10px] font-mono text-amber-300 bg-black/50 px-2 py-0.5 rounded-lg border border-amber-400/30">
-                    Modo Cliente • Solo escucha y mezcla personal
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => window.dispatchEvent(new CustomEvent("open-dj-library"))}
+                      className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-fuchsia-600 hover:from-amber-400 hover:to-fuchsia-500 text-white text-[11px] font-black flex items-center gap-1.5 cursor-pointer shadow-sm transition-all"
+                    >
+                      <ListMusic className="w-3.5 h-3.5" />
+                      <span>Ver Todas las Playlists</span>
+                    </button>
+                    <span className="text-[10px] font-mono text-amber-300 bg-black/50 px-2 py-1 rounded-lg border border-amber-400/30">
+                      Modo Cliente
+                    </span>
+                  </div>
                 </div>
 
                 <VirtualDjConsole

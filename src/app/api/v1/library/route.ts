@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db/prisma";
 import { getCurrentSession } from "@/lib/auth/session";
+import { getCurrentClientSession } from "@/lib/client/client-auth";
 import { handleApiError, UnauthorizedError, BadRequestError } from "@/lib/errors";
 import { sanitizeText } from "@/lib/security/sanitize";
 import { DEFAULT_PLAYLISTS_SPEC } from "@/lib/music/default-catalog";
@@ -36,7 +37,8 @@ const savePlaylistSchema = z.object({
 export async function GET(req: NextRequest) {
   try {
     const session = await getCurrentSession();
-    if (!session) {
+    const clientSession = session ? null : await getCurrentClientSession();
+    if (!session && !clientSession) {
       throw new UnauthorizedError("Debes iniciar sesión para consultar la biblioteca.");
     }
 
@@ -50,18 +52,22 @@ export async function GET(req: NextRequest) {
     // Garantizar que el catálogo base (>100 canciones por cada género) exista en BD
     await ensureDefaultMusicCatalog();
 
+    const isClientOnly = Boolean(!session && clientSession);
+
     // 1. Consultar Artistas con conteo de canciones
     const artists = await prisma.artist.findMany({
+      where: isClientOnly ? { songs: { some: { tenantId: null } } } : undefined,
       include: {
         _count: {
-          select: { songs: true },
+          select: isClientOnly ? { songs: { where: { tenantId: null } } } : { songs: true },
         },
       },
       orderBy: { name: "asc" },
     });
 
-    // 2. Consultar Canciones
+    // 2. Consultar Canciones (clientes registrados acceden al catálogo global completo)
     const songs = await prisma.song.findMany({
+      where: isClientOnly ? { tenantId: null } : undefined,
       include: {
         artist: {
           select: { id: true, name: true, imageUrl: true },
@@ -70,10 +76,10 @@ export async function GET(req: NextRequest) {
       orderBy: [{ title: "asc" }],
     });
 
-    // 3. Cargar Playlists y Categorías personalizadas del Tenant
+    // 3. Cargar Playlists y Categorías personalizadas del Tenant (solo para cuentas de local)
     let customPlaylists: any[] = [];
     let customGenres: string[] = [];
-    if (session.tenantId) {
+    if (session?.tenantId) {
       const tenant = await prisma.tenant.findUnique({
         where: { id: session.tenantId },
         select: { settings: true },

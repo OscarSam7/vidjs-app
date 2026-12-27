@@ -760,7 +760,6 @@ export default function VirtualDjConsole({
   const playNextAutoLibraryRef = useRef<(preferredDeck?: "A" | "B") => boolean>(() => false);
 
   const fetchAutoLibraryCatalog = useCallback(async () => {
-    if (personalMode) return;
     setLoadingAutoLibrary(true);
     try {
       const res = await fetch("/api/v1/library", { cache: "no-store" });
@@ -777,7 +776,7 @@ export default function VirtualDjConsole({
     } finally {
       setLoadingAutoLibrary(false);
     }
-  }, [personalMode]);
+  }, []);
 
   useEffect(() => {
     fetchAutoLibraryCatalog();
@@ -5179,95 +5178,93 @@ export default function VirtualDjConsole({
 
           {/* Derecha: Quick App Dock Pills */}
           <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setIsLibraryOpen((prev) => !prev);
+                setLibraryTargetDeckHint(null);
+                if (!isLibraryOpen) setIsOrdersQueueOpen(false);
+              }}
+              className={`h-7 px-2 sm:px-2.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 border ${
+                isLibraryOpen
+                  ? "bg-gradient-to-r from-amber-500 to-yellow-400 text-zinc-950 border-amber-300 shadow-sm shadow-amber-500/25"
+                  : "bg-white/[0.05] hover:bg-white/[0.1] text-amber-300 border-white/[0.08] hover:border-amber-500/40"
+              }`}
+              title="Abrir/Cerrar Biblioteca Musical y Playlists (Atajo: B)"
+            >
+              <ListMusic className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden xs:inline sm:inline">
+                {isLibraryOpen ? "Cerrar" : personalMode ? "Playlists" : "Biblioteca"}
+              </span>
+              <kbd className={`hidden lg:inline-flex px-1 py-0.2 rounded text-[9px] font-mono font-black ${
+                isLibraryOpen ? "bg-black/20 text-zinc-900" : "bg-black/50 text-amber-300/80"
+              }`}>
+                B
+              </kbd>
+            </button>
+
             {!personalMode && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsLibraryOpen((prev) => !prev);
-                    setLibraryTargetDeckHint(null);
-                    if (!isLibraryOpen) setIsOrdersQueueOpen(false);
-                  }}
-                  className={`h-7 px-2 sm:px-2.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 border ${
-                    isLibraryOpen
-                      ? "bg-gradient-to-r from-amber-500 to-yellow-400 text-zinc-950 border-amber-300 shadow-sm shadow-amber-500/25"
-                      : "bg-white/[0.05] hover:bg-white/[0.1] text-amber-300 border-white/[0.08] hover:border-amber-500/40"
-                  }`}
-                  title="Abrir/Cerrar Biblioteca Musical (Atajo: B)"
-                >
-                  <ListMusic className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden xs:inline sm:inline">
-                    {isLibraryOpen ? "Cerrar" : "Biblioteca"}
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOrdersQueueOpen((prev) => !prev);
+                  if (!isOrdersQueueOpen) setIsLibraryOpen(false);
+                }}
+                className={`h-7 px-2 sm:px-2.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 border ${
+                  isOrdersQueueOpen
+                    ? "bg-gradient-to-r from-purple-600 to-cyan-600 text-white border-cyan-400 shadow-sm shadow-purple-900/40"
+                    : pendingRequests.length > 0
+                    ? "bg-amber-500/20 text-amber-200 border-amber-500/50 animate-pulse"
+                    : "bg-white/[0.05] hover:bg-white/[0.1] text-zinc-200 border-white/[0.08] hover:border-purple-500/40"
+                }`}
+                title="Abrir Cola de Pedidos y Solicitudes (Atajo: Q)"
+              >
+                <Layers className="w-3.5 h-3.5 shrink-0 text-purple-300" />
+                <span className="hidden sm:inline">Pedidos</span>
+                {pendingRequests.length > 0 && (
+                  <span className="px-1 rounded bg-amber-400 text-zinc-950 text-[9px] font-black flex items-center gap-0.5">
+                    <Flame className="w-2.5 h-2.5 fill-current" />
+                    {pendingRequests.length}
                   </span>
-                  <kbd className={`hidden lg:inline-flex px-1 py-0.2 rounded text-[9px] font-mono font-black ${
-                    isLibraryOpen ? "bg-black/20 text-zinc-900" : "bg-black/50 text-amber-300/80"
-                  }`}>
-                    B
-                  </kbd>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsOrdersQueueOpen((prev) => !prev);
-                    if (!isOrdersQueueOpen) setIsLibraryOpen(false);
-                  }}
-                  className={`h-7 px-2 sm:px-2.5 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 border ${
-                    isOrdersQueueOpen
-                      ? "bg-gradient-to-r from-purple-600 to-cyan-600 text-white border-cyan-400 shadow-sm shadow-purple-900/40"
-                      : pendingRequests.length > 0
-                      ? "bg-amber-500/20 text-amber-200 border-amber-500/50 animate-pulse"
-                      : "bg-white/[0.05] hover:bg-white/[0.1] text-zinc-200 border-white/[0.08] hover:border-purple-500/40"
-                  }`}
-                  title="Abrir Cola de Pedidos y Solicitudes (Atajo: Q)"
-                >
-                  <Layers className="w-3.5 h-3.5 shrink-0 text-purple-300" />
-                  <span className="hidden sm:inline">Pedidos</span>
-                  {pendingRequests.length > 0 && (
-                    <span className="px-1 rounded bg-amber-400 text-zinc-950 text-[9px] font-black flex items-center gap-0.5">
-                      <Flame className="w-2.5 h-2.5 fill-current" />
-                      {pendingRequests.length}
-                    </span>
-                  )}
-                  <span className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono font-bold ${
-                    isOrdersQueueOpen ? "bg-black/25 text-white" : "bg-purple-500/25 text-purple-200"
-                  }`}>
-                    {queue.length}
-                  </span>
-                  <kbd className={`hidden lg:inline-flex px-1 py-0.2 rounded text-[9px] font-mono font-black ${
-                    isOrdersQueueOpen ? "bg-black/30 text-cyan-200" : "bg-black/50 text-zinc-400"
-                  }`}>
-                    Q
-                  </kbd>
-                </button>
-
-                {isLibraryOpen && (
-                  <div className="hidden lg:flex items-center bg-zinc-900 border border-zinc-800 rounded-lg p-0.5 text-[10px] font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setLibraryViewMode("drawer")}
-                      className={`px-1.5 py-0.5 rounded flex items-center gap-1 transition-all ${
-                        libraryViewMode === "drawer" ? "bg-purple-600 text-white" : "text-zinc-400 hover:text-white"
-                      }`}
-                      title="Modo Modal Flotante"
-                    >
-                      <Maximize2 className="w-2.5 h-2.5" />
-                      <span>Flotante</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setLibraryViewMode("split")}
-                      className={`px-1.5 py-0.5 rounded flex items-center gap-1 transition-all ${
-                        libraryViewMode === "split" ? "bg-cyan-600 text-white" : "text-zinc-400 hover:text-white"
-                      }`}
-                      title="Modo Panel Dividido"
-                    >
-                      <Columns className="w-2.5 h-2.5" />
-                      <span>Dividido</span>
-                    </button>
-                  </div>
                 )}
-              </>
+                <span className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono font-bold ${
+                  isOrdersQueueOpen ? "bg-black/25 text-white" : "bg-purple-500/25 text-purple-200"
+                }`}>
+                  {queue.length}
+                </span>
+                <kbd className={`hidden lg:inline-flex px-1 py-0.2 rounded text-[9px] font-mono font-black ${
+                  isOrdersQueueOpen ? "bg-black/30 text-cyan-200" : "bg-black/50 text-zinc-400"
+                }`}>
+                  Q
+                </kbd>
+              </button>
+            )}
+
+            {isLibraryOpen && (
+              <div className="hidden lg:flex items-center bg-zinc-900 border border-zinc-800 rounded-lg p-0.5 text-[10px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setLibraryViewMode("drawer")}
+                  className={`px-1.5 py-0.5 rounded flex items-center gap-1 transition-all ${
+                    libraryViewMode === "drawer" ? "bg-purple-600 text-white" : "text-zinc-400 hover:text-white"
+                  }`}
+                  title="Modo Modal Flotante"
+                >
+                  <Maximize2 className="w-2.5 h-2.5" />
+                  <span>Flotante</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLibraryViewMode("split")}
+                  className={`px-1.5 py-0.5 rounded flex items-center gap-1 transition-all ${
+                    libraryViewMode === "split" ? "bg-cyan-600 text-white" : "text-zinc-400 hover:text-white"
+                  }`}
+                  title="Modo Panel Dividido"
+                >
+                  <Columns className="w-2.5 h-2.5" />
+                  <span>Dividido</span>
+                </button>
+              </div>
             )}
 
             <button
@@ -5324,95 +5321,91 @@ export default function VirtualDjConsole({
             </div>
           </div>
 
-          {!personalMode && (
-            <>
-              {/* Switch Auto-DJ Ultra-Compacto */}
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !autoLibraryEnabled;
-                  setAutoLibraryEnabled(next);
-                  showFeedback(
-                    "info",
-                    next
-                      ? `📚 Auto-Biblioteca ACTIVADA (${autoLibraryGenre === "RANDOM" ? "Modo Aleatorio" : `Género: ${autoLibraryGenre}`})`
-                      : "📚 Auto-Biblioteca desactivada (solo reproducirá pedidos de cola)"
-                  );
-                }}
-                className={`h-7 px-2 rounded-lg text-[10px] font-black flex items-center gap-1.5 border transition-all cursor-pointer active:scale-95 shrink-0 ${
-                  autoLibraryEnabled
-                    ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
-                    : "bg-white/[0.04] text-zinc-400 border-white/[0.08]"
-                }`}
-                title="Activar/Desactivar Auto-Biblioteca continua"
-              >
-                <span className={`w-1.5 h-1.5 rounded-full ${autoLibraryEnabled ? "bg-emerald-400 animate-pulse" : "bg-zinc-600"}`} />
-                <Shuffle className="w-3 h-3 shrink-0" />
-                <span>AUTO</span>
-              </button>
+          {/* Switch Auto-DJ Ultra-Compacto */}
+          <button
+            type="button"
+            onClick={() => {
+              const next = !autoLibraryEnabled;
+              setAutoLibraryEnabled(next);
+              showFeedback(
+                "info",
+                next
+                  ? `📚 Auto-Biblioteca ACTIVADA (${autoLibraryGenre === "RANDOM" ? "Modo Aleatorio" : `Género: ${autoLibraryGenre}`})`
+                  : "📚 Auto-Biblioteca desactivada (solo reproducirá pedidos de cola)"
+              );
+            }}
+            className={`h-7 px-2 rounded-lg text-[10px] font-black flex items-center gap-1.5 border transition-all cursor-pointer active:scale-95 shrink-0 ${
+              autoLibraryEnabled
+                ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+                : "bg-white/[0.04] text-zinc-400 border-white/[0.08]"
+            }`}
+            title="Activar/Desactivar Auto-Biblioteca continua"
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${autoLibraryEnabled ? "bg-emerald-400 animate-pulse" : "bg-zinc-600"}`} />
+            <Shuffle className="w-3 h-3 shrink-0" />
+            <span>AUTO</span>
+          </button>
 
-              {/* Selector Género inline en Desktop (lg+) */}
-              <div className="hidden lg:flex items-center gap-1.5 h-7 bg-white/[0.04] border border-white/[0.08] rounded-lg px-2 max-w-[190px]">
-                <Music className="w-3 h-3 text-amber-400 shrink-0" />
-                <select
-                  value={autoLibraryGenre}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setAutoLibraryGenre(val);
-                    showFeedback(
-                      "info",
-                      val === "RANDOM"
-                        ? "🎲 Auto-Biblioteca en modo Aleatorio"
-                        : `🎵 Auto-Biblioteca género: ${val}`
-                    );
-                  }}
-                  className="bg-transparent text-[11px] font-semibold text-zinc-100 focus:outline-none cursor-pointer truncate min-w-0"
-                  title="Elegir reproducción aleatoria o género"
-                >
-                  <option value="RANDOM" className="bg-zinc-900 text-white">
-                    Aleatorio ({autoLibrarySongs.length})
-                  </option>
-                  {autoLibraryGenres.map((g) => (
-                    <option key={g.name} value={g.name} className="bg-zinc-900 text-white">
-                      {g.name} ({g.count})
-                    </option>
-                  ))}
-                </select>
-              </div>
+          {/* Selector Género inline en Desktop (lg+) */}
+          <div className="hidden lg:flex items-center gap-1.5 h-7 bg-white/[0.04] border border-white/[0.08] rounded-lg px-2 max-w-[190px]">
+            <Music className="w-3 h-3 text-amber-400 shrink-0" />
+            <select
+              value={autoLibraryGenre}
+              onChange={(e) => {
+                const val = e.target.value;
+                setAutoLibraryGenre(val);
+                showFeedback(
+                  "info",
+                  val === "RANDOM"
+                    ? "🎲 Auto-Biblioteca en modo Aleatorio"
+                    : `🎵 Auto-Biblioteca género: ${val}`
+                );
+              }}
+              className="bg-transparent text-[11px] font-semibold text-zinc-100 focus:outline-none cursor-pointer truncate min-w-0"
+              title="Elegir reproducción aleatoria o género"
+            >
+              <option value="RANDOM" className="bg-zinc-900 text-white">
+                Aleatorio ({autoLibrarySongs.length})
+              </option>
+              {autoLibraryGenres.map((g) => (
+                <option key={g.name} value={g.name} className="bg-zinc-900 text-white">
+                  {g.name} ({g.count})
+                </option>
+              ))}
+            </select>
+          </div>
 
-              {/* Botón Siguiente Auto-DJ */}
-              <button
-                type="button"
-                onClick={handleStartOrNextAutoDj}
-                disabled={loadingAutoLibrary || (autoLibrarySongs.length === 0 && queue.length === 0 && pendingRequests.length === 0)}
-                className="h-7 px-2.5 rounded-lg bg-gradient-to-r from-amber-500 to-fuchsia-600 hover:from-amber-400 hover:to-fuchsia-500 disabled:opacity-40 text-white text-[10px] font-black flex items-center gap-1 cursor-pointer active:scale-95 transition-all shrink-0 shadow-sm shadow-fuchsia-950/40"
-                title="Reproducir siguiente tema (prioriza pedidos de clientes; si no hay, Biblioteca)"
-              >
-                <SkipForward className="w-3 h-3 shrink-0" />
-                <span>{!isPlayingA && !isPlayingB ? "Auto" : "Sig."}</span>
-              </button>
+          {/* Botón Siguiente Auto-DJ */}
+          <button
+            type="button"
+            onClick={handleStartOrNextAutoDj}
+            disabled={loadingAutoLibrary || (autoLibrarySongs.length === 0 && queue.length === 0 && pendingRequests.length === 0)}
+            className="h-7 px-2.5 rounded-lg bg-gradient-to-r from-amber-500 to-fuchsia-600 hover:from-amber-400 hover:to-fuchsia-500 disabled:opacity-40 text-white text-[10px] font-black flex items-center gap-1 cursor-pointer active:scale-95 transition-all shrink-0 shadow-sm shadow-fuchsia-950/40"
+            title="Reproducir siguiente tema de la Biblioteca o cola"
+          >
+            <SkipForward className="w-3 h-3 shrink-0" />
+            <span>{!isPlayingA && !isPlayingB ? "Auto" : "Sig."}</span>
+          </button>
 
-              {/* Toggle Drawer Dinámico de Opciones Auto-DJ (Móvil/Tablet) */}
-              <button
-                type="button"
-                onClick={() => setIsAutoDjDrawerOpen((prev) => !prev)}
-                className={`lg:hidden h-7 px-1.5 rounded-lg border flex items-center gap-1 text-[10px] font-bold transition-all cursor-pointer active:scale-95 shrink-0 ${
-                  isAutoDjDrawerOpen
-                    ? "bg-purple-500/25 border-purple-400/50 text-purple-200"
-                    : "bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white"
-                }`}
-                title="Ajustar género y estado de Auto-DJ"
-                aria-label="Opciones de Auto-DJ"
-              >
-                <Music className="w-3 h-3 text-amber-400" />
-                <ChevronDown className={`w-3 h-3 transition-transform ${isAutoDjDrawerOpen ? "rotate-180" : ""}`} />
-              </button>
-            </>
-          )}
+          {/* Toggle Drawer Dinámico de Opciones Auto-DJ (Móvil/Tablet) */}
+          <button
+            type="button"
+            onClick={() => setIsAutoDjDrawerOpen((prev) => !prev)}
+            className={`lg:hidden h-7 px-1.5 rounded-lg border flex items-center gap-1 text-[10px] font-bold transition-all cursor-pointer active:scale-95 shrink-0 ${
+              isAutoDjDrawerOpen
+                ? "bg-purple-500/25 border-purple-400/50 text-purple-200"
+                : "bg-white/[0.04] border-white/[0.08] text-zinc-400 hover:text-white"
+            }`}
+            title="Ajustar género y estado de Auto-DJ"
+            aria-label="Opciones de Auto-DJ"
+          >
+            <Music className="w-3 h-3 text-amber-400" />
+            <ChevronDown className={`w-3 h-3 transition-transform ${isAutoDjDrawerOpen ? "rotate-180" : ""}`} />
+          </button>
         </div>
 
-        {/* Drawer Dinámico Expandible (Solo cuando el DJ toca el icono de género en móvil/tablet) */}
-        {!personalMode && isAutoDjDrawerOpen && (
+        {/* Drawer Dinámico Expandible (Solo cuando el DJ o cliente toca el icono de género en móvil/tablet) */}
+        {isAutoDjDrawerOpen && (
           <div className="lg:hidden flex items-center gap-1.5 pt-1.5 border-t border-white/[0.06] animate-in fade-in slide-in-from-top-1 duration-150">
             <div className="flex-1 flex items-center gap-1.5 h-8 bg-white/[0.05] border border-white/[0.1] rounded-lg px-2 min-w-0">
               <Music className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -7909,8 +7902,10 @@ export default function VirtualDjConsole({
               onLoadDeckA={handleLoadSongFromLibraryA}
               onLoadDeckB={handleLoadSongFromLibraryB}
               onClose={() => setIsLibraryOpen(false)}
+              initialTab={personalMode ? "PLAYLISTS" : "ALL"}
               targetDeckHint={libraryTargetDeckHint}
               compactHeader={true}
+              readOnly={personalMode}
             />
           </div>
         </section>
@@ -8072,7 +8067,9 @@ export default function VirtualDjConsole({
               onLoadDeckA={handleLoadSongFromLibraryA}
               onLoadDeckB={handleLoadSongFromLibraryB}
               onClose={() => setIsLibraryOpen(false)}
+              initialTab={personalMode ? "PLAYLISTS" : "ALL"}
               targetDeckHint={libraryTargetDeckHint}
+              readOnly={personalMode}
             />
           </div>
         </div>
