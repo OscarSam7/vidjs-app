@@ -19,12 +19,17 @@ import {
   Armchair,
   Wand2,
   Sun,
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 
 import {
   DEFAULT_FLOOR_LANDMARKS,
   inferTableKind,
   buildAutoTablePositions,
+  findFreeSlotPosition,
   normalizeFloorPlan,
   type FloorPlanLandmark,
   type FloorPlanTablePosition,
@@ -85,6 +90,8 @@ export function VenueFloorPlanMap({
     | null
   >(null);
   const [filterKind, setFilterKind] = useState<"ALL" | "MESA" | "CAMAROTE">("ALL");
+  const [canvasZoom, setCanvasZoom] = useState<number>(100);
+  const [sizeMode, setSizeMode] = useState<"auto" | "compact" | "expanded">("auto");
 
   const getRelativePercent = (clientX: number, clientY: number) => {
     const rect = canvasRef.current?.getBoundingClientRect();
@@ -193,12 +200,8 @@ export function VenueFloorPlanMap({
       tableStatus: "AVAILABLE",
     };
 
-    // Distribuir en grilla limpia según cantidad existente para no superponerse
-    const idx = tables.length;
-    const col = idx % 4;
-    const row = Math.floor(idx / 4) % 4;
-    const x = kind === "CAMAROTE" ? 20 + (countOfKind % 3) * 26 : 18 + col * 18;
-    const y = kind === "CAMAROTE" ? 30 + Math.floor(countOfKind / 3) * 18 : 48 + row * 14;
+    // Elegir el primer slot libre sin encimar sobre sectores ni mesas existentes
+    const slot = findFreeSlotPosition(floorPlan.tablePositions, floorPlan.landmarks);
 
     const nextTables = [...tables, newItem];
     onChangeTables(nextTables);
@@ -207,8 +210,8 @@ export function VenueFloorPlanMap({
       tablePositions: {
         ...floorPlan.tablePositions,
         [id]: {
-          x: Math.min(82, Math.max(12, x)),
-          y: Math.min(88, Math.max(24, y)),
+          x: slot.x,
+          y: slot.y,
           kind,
         },
       },
@@ -247,7 +250,11 @@ export function VenueFloorPlanMap({
       onChangeFloorPlan({
         ...floorPlan,
         landmarks: starterLandmarks,
-        tablePositions: buildAutoTablePositions(tables, floorPlan.tablePositions),
+        tablePositions: buildAutoTablePositions(
+          tables,
+          floorPlan.tablePositions,
+          starterLandmarks
+        ),
       });
       return;
     }
@@ -418,6 +425,41 @@ export function VenueFloorPlanMap({
   ).length;
   const mesasCount = tables.length - camarotesCount;
   const totalSeats = tables.reduce((acc, t) => acc + (Number(t.capacity) || 0), 0);
+  const isDenseCanvas = tables.length >= 16;
+
+  // Contracción o expansión dinámica según cantidad de mesas/camarotes
+  const autoHeightPx =
+    tables.length <= 6
+      ? 350
+      : tables.length <= 14
+      ? 440
+      : tables.length <= 24
+      ? 540
+      : tables.length <= 36
+      ? 650
+      : tables.length <= 52
+      ? 760
+      : 880;
+  const adjustedHeightPx =
+    sizeMode === "compact"
+      ? Math.max(300, autoHeightPx - 120)
+      : sizeMode === "expanded"
+      ? autoHeightPx + 180
+      : autoHeightPx;
+  const canvasHeightPx = Math.round(adjustedHeightPx * (canvasZoom / 100));
+  const minCanvasWidthPx =
+    canvasZoom > 100 || isDenseCanvas
+      ? Math.round((isDenseCanvas ? 660 : 560) * (canvasZoom / 100))
+      : undefined;
+
+  const formatNodeLabel = (raw: string) => {
+    const cleaned = raw
+      .replace(/^Mesa\s+/i, "M")
+      .replace(/^Camarote\s+(VIP\s+)?/i, "VIP ");
+    if (!isDenseCanvas) return cleaned;
+    const withoutParen = cleaned.replace(/\s*\([^)]*\)\s*/g, "").trim();
+    return withoutParen || cleaned;
+  };
 
   const filteredTablesForList = tables.filter((t) => {
     if (filterKind === "ALL") return true;
@@ -454,13 +496,62 @@ export function VenueFloorPlanMap({
                 : "Toca una mesa o camarote disponible en el mapa para reservar tu ubicación exacta."}
             </p>
           </div>
-          {mode === "editor" && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+            {mode === "editor" && (
               <span className="px-2.5 py-1 rounded-lg bg-slate-800/70 border border-slate-700 text-slate-200">
                 {mesasCount} Mesas · {camarotesCount} Camarotes · {totalSeats} lugares
               </span>
+            )}
+            <div className="inline-flex items-center gap-1 px-1.5 py-1 rounded-xl bg-slate-900/75 border border-white/10 text-slate-200">
+              <button
+                type="button"
+                onClick={() => setCanvasZoom((z) => Math.max(85, z - 15))}
+                className="p-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white cursor-pointer"
+                title="Alejar / contraer mapa"
+              >
+                <ZoomOut className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setCanvasZoom(100)}
+                className="px-1.5 text-[10px] font-black text-slate-200 hover:text-white cursor-pointer"
+                title="Restablecer escala 100%"
+              >
+                {canvasZoom}%
+              </button>
+              <button
+                type="button"
+                onClick={() => setCanvasZoom((z) => Math.min(175, z + 20))}
+                className="p-1 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white cursor-pointer"
+                title="Acercar / expandir mapa"
+              >
+                <ZoomIn className="w-3.5 h-3.5" />
+              </button>
+              <span className="w-px h-3.5 bg-white/15 mx-0.5" />
+              <button
+                type="button"
+                onClick={() =>
+                  setSizeMode((prev) =>
+                    prev === "auto" ? "expanded" : prev === "expanded" ? "compact" : "auto"
+                  )
+                }
+                className="px-2.5 py-0.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-[10px] font-bold text-white flex items-center gap-1 cursor-pointer shadow-sm"
+                title="Alternar tamaño del plano (Auto / Expandido / Compacto)"
+              >
+                {sizeMode === "expanded" ? (
+                  <>
+                    <Minimize2 className="w-3 h-3" />
+                    <span>Contraer</span>
+                  </>
+                ) : (
+                  <>
+                    <Maximize2 className="w-3 h-3" />
+                    <span>{sizeMode === "compact" ? "Auto" : "Expandir"}</span>
+                  </>
+                )}
+              </button>
             </div>
-          )}
+          </div>
         </div>
 
         {mode === "editor" && onChangeFloorPlan && (
@@ -551,16 +642,29 @@ export function VenueFloorPlanMap({
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={generateStarterLayout}
+                    onClick={() => {
+                      if (tables.length === 0) {
+                        generateStarterLayout();
+                      } else {
+                        onChangeFloorPlan({
+                          ...floorPlan,
+                          tablePositions: buildAutoTablePositions(
+                            tables,
+                            floorPlan.tablePositions,
+                            floorPlan.landmarks
+                          ),
+                        });
+                      }
+                    }}
                     className="px-2.5 py-1.5 rounded-xl bg-purple-600/25 hover:bg-purple-600/35 border border-purple-400/50 text-[11px] font-bold text-purple-200 flex items-center gap-1.5 cursor-pointer transition"
                     title={
                       tables.length === 0
                         ? "Crea un diseño base con Escenario, Barra, Pista, 6 Mesas y 3 Camarotes VIP"
-                        : "Reorganiza los sectores y ubicaciones automáticamente"
+                        : "Reorganiza automáticamente todas las ubicaciones sin encimarlas"
                     }
                   >
                     <Wand2 className="w-3 h-3" />
-                    {tables.length === 0 ? "Diseño Inicial Rápido" : "Auto-ordenar"}
+                    {tables.length === 0 ? "Diseño Inicial Rápido" : "Auto-ordenar sin encimar"}
                   </button>
                   <button
                     type="button"
@@ -568,7 +672,11 @@ export function VenueFloorPlanMap({
                       onChangeFloorPlan({
                         ...floorPlan,
                         landmarks: DEFAULT_FLOOR_LANDMARKS,
-                        tablePositions: buildAutoTablePositions(tables, floorPlan.tablePositions),
+                        tablePositions: buildAutoTablePositions(
+                          tables,
+                          floorPlan.tablePositions,
+                          DEFAULT_FLOOR_LANDMARKS
+                        ),
                       })
                     }
                     className="px-2.5 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-[11px] font-bold text-zinc-200 flex items-center gap-1 cursor-pointer transition"
@@ -582,25 +690,28 @@ export function VenueFloorPlanMap({
         )}
       </div>
 
-      {/* Interactive Architectural Canvas (always crisp dark blueprint even in Light Mode) */}
-      <div
-        ref={canvasRef}
-        data-surface="dark"
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerLeave={handlePointerUp}
-        onClick={() => {
-          if (mode === "editor") setSelectedEditorItem(null);
-        }}
-        className={`floorplan-dark-canvas relative w-full aspect-[4/3] sm:aspect-[16/10] rounded-3xl overflow-hidden border border-white/15 bg-[#090912] shadow-2xl select-none ${
-          mode === "editor" ? "touch-none" : ""
-        }`}
-        style={{
-          backgroundImage:
-            "radial-gradient(circle at 50% 0%, rgba(168,85,247,0.18), transparent 55%), radial-gradient(circle at 90% 60%, rgba(245,158,11,0.14), transparent 50%), linear-gradient(rgba(255,255,255,0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.045) 1px, transparent 1px)",
-          backgroundSize: "100% 100%, 100% 100%, 28px 28px, 28px 28px",
-        }}
-      >
+      {/* Interactive Architectural Canvas (expands/contracts by table count & supports zoom) */}
+      <div className="w-full overflow-x-auto rounded-3xl border border-white/15 shadow-2xl">
+        <div
+          ref={canvasRef}
+          data-surface="dark"
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerLeave={handlePointerUp}
+          onClick={() => {
+            if (mode === "editor") setSelectedEditorItem(null);
+          }}
+          className={`floorplan-dark-canvas relative w-full bg-[#090912] select-none transition-[height] duration-300 ${
+            mode === "editor" ? "touch-none" : ""
+          }`}
+          style={{
+            height: `${canvasHeightPx}px`,
+            minWidth: minCanvasWidthPx ? `${minCanvasWidthPx}px` : undefined,
+            backgroundImage:
+              "radial-gradient(circle at 50% 0%, rgba(168,85,247,0.18), transparent 55%), radial-gradient(circle at 90% 60%, rgba(245,158,11,0.14), transparent 50%), linear-gradient(rgba(255,255,255,0.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.045) 1px, transparent 1px)",
+            backgroundSize: "100% 100%, 100% 100%, 28px 28px, 28px 28px",
+          }}
+        >
         {/* Landmarks (Escenario, Barra, Cabina DJ, Pista, Sector VIP, Terraza, Acceso) */}
         {floorPlan.landmarks.map((lm) => {
           const { bg, Icon } = getLandmarkStyle(lm.type);
@@ -684,7 +795,11 @@ export function VenueFloorPlanMap({
                 isReserved ? " — No disponible" : ""
               }`}
               className={`floorplan-table-node absolute z-20 flex flex-col items-center justify-center transition-all ${
-                isCamarote
+                isDenseCanvas
+                  ? isCamarote
+                    ? "min-w-[50px] sm:min-w-[60px] px-1.5 py-1 rounded-xl"
+                    : "min-w-[40px] sm:min-w-[46px] px-1.5 py-1 rounded-xl"
+                  : isCamarote
                   ? "min-w-[60px] sm:min-w-[74px] px-2 py-1.5 rounded-2xl"
                   : "min-w-[46px] sm:min-w-[56px] px-1.5 py-1.5 rounded-xl"
               } border text-center shadow-lg ${
@@ -711,8 +826,8 @@ export function VenueFloorPlanMap({
                 ) : isCamarote ? (
                   <Crown className="w-2.5 h-2.5 text-amber-300 shrink-0" />
                 ) : null}
-                <span className="text-[9px] sm:text-[10px] font-black leading-none truncate max-w-[66px]">
-                  {t.label.replace(/^Mesa\s+/i, "M").replace(/^Camarote\s+(VIP\s+)?/i, "VIP ")}
+                <span className="text-[9px] sm:text-[10px] font-black leading-none truncate max-w-[64px]">
+                  {formatNodeLabel(t.label)}
                 </span>
               </div>
               <span className="text-[8px] opacity-90 leading-none mt-0.5 flex items-center gap-0.5">
@@ -741,6 +856,7 @@ export function VenueFloorPlanMap({
             </div>
           </div>
         )}
+        </div>
       </div>
 
       {/* Legend */}
