@@ -99,12 +99,69 @@ export default function ReservationsDashboardPage() {
 
   // Mini Mapa del Local (Owner Floorplan Editor)
   const [floorPlanTables, setFloorPlanTables] = useState<FloorPlanTableItem[]>([]);
+  const [deletedFloorPlanTableIds, setDeletedFloorPlanTableIds] = useState<string[]>([]);
+  const [floorPlanTenantSlug, setFloorPlanTenantSlug] = useState<string | null>(null);
+  const [floorPlanPublished, setFloorPlanPublished] = useState<boolean>(true);
+  const [hasLoadedFloorPlan, setHasLoadedFloorPlan] = useState(false);
   const [floorPlan, setFloorPlan] = useState<VenueFloorPlan>({
     landmarks: DEFAULT_FLOOR_LANDMARKS,
     tablePositions: {},
+    published: true,
   });
   const [isLoadingFloorPlan, setIsLoadingFloorPlan] = useState(false);
   const [isSavingFloorPlan, setIsSavingFloorPlan] = useState(false);
+
+  const handleSaveFloorPlan = async (publish: boolean) => {
+    setIsSavingFloorPlan(true);
+    setStatusMessage(null);
+    try {
+      const res = await fetch("/api/v1/reservations/floorplan", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          landmarks: floorPlan.landmarks,
+          tablePositions: floorPlan.tablePositions,
+          tables: floorPlanTables.map((t) => ({
+            id: t.id,
+            number: t.number,
+            label: (t.label || "").trim() || `Mesa ${t.number || 1}`,
+            capacity: Math.min(50, Math.max(1, Number(t.capacity) || 4)),
+            zone: t.zone || "MAIN",
+            kind: floorPlan.tablePositions[t.id]?.kind,
+          })),
+          deletedTableIds: deletedFloorPlanTableIds,
+          published: publish,
+        }),
+      });
+      const json = await res.json();
+      if (json?.success) {
+        if (json.tables) setFloorPlanTables(json.tables);
+        if (json.floorPlan) setFloorPlan(json.floorPlan);
+        setDeletedFloorPlanTableIds([]);
+        setFloorPlanPublished(publish);
+        setStatusMessage({
+          type: "success",
+          text:
+            json.message ||
+            (publish
+              ? "Mini mapa publicado. Tus clientes ya pueden ver y reservar cada mesa y camarote."
+              : "Borrador del mini mapa guardado."),
+        });
+      } else {
+        setStatusMessage({
+          type: "error",
+          text: json?.error?.message || "No se pudo guardar el mini mapa.",
+        });
+      }
+    } catch {
+      setStatusMessage({
+        type: "error",
+        text: "Error de conexión al guardar el mini mapa.",
+      });
+    } finally {
+      setIsSavingFloorPlan(false);
+    }
+  };
   const [proofModalUrl, setProofModalUrl] = useState<string | null>(null);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -605,14 +662,20 @@ export default function ReservationsDashboardPage() {
         <button
           onClick={() => {
             setActiveTab("floorplan");
-            if (floorPlanTables.length === 0) {
+            if (!hasLoadedFloorPlan) {
               setIsLoadingFloorPlan(true);
               fetch("/api/v1/reservations/floorplan", { cache: "no-store" })
                 .then((r) => r.json())
                 .then((json) => {
                   if (json?.success) {
                     setFloorPlanTables(json.tables || []);
+                    setDeletedFloorPlanTableIds([]);
+                    if (json.tenantSlug) setFloorPlanTenantSlug(json.tenantSlug);
+                    if (typeof json.published === "boolean") {
+                      setFloorPlanPublished(json.published);
+                    }
                     if (json.floorPlan) setFloorPlan(json.floorPlan);
+                    setHasLoadedFloorPlan(true);
                   }
                 })
                 .catch(() => {})
@@ -657,56 +720,77 @@ export default function ReservationsDashboardPage() {
                 tables={floorPlanTables}
                 floorPlan={floorPlan}
                 onChangeFloorPlan={setFloorPlan}
+                onChangeTables={(nextTables, deletedId) => {
+                  setFloorPlanTables(nextTables);
+                  if (deletedId && !deletedId.startsWith("tmp_")) {
+                    setDeletedFloorPlanTableIds((prev) =>
+                      prev.includes(deletedId) ? prev : [...prev, deletedId]
+                    );
+                  }
+                }}
                 venueName={venueSettings?.name}
               />
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/10">
-                <p className="text-[11px] text-slate-400">
-                  Tip: Toca cualquier mesa en el mapa para cambiarla entre <strong className="text-emerald-300">Mesa</strong> y <strong className="text-amber-300">Camarote VIP</strong>. Los clientes verán este mismo mapa en tiempo real al reservar.
-                </p>
-                <Button
-                  type="button"
-                  variant="primary"
-                  disabled={isSavingFloorPlan}
-                  onClick={async () => {
-                    setIsSavingFloorPlan(true);
-                    setStatusMessage(null);
-                    try {
-                      const res = await fetch("/api/v1/reservations/floorplan", {
-                        method: "PUT",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify(floorPlan),
-                      });
-                      const json = await res.json();
-                      if (json?.success) {
-                        setStatusMessage({
-                          type: "success",
-                          text: "Mini mapa guardado. Tus clientes ya pueden ver la ubicación de Escenario, Barra, Mesas y Camarotes.",
-                        });
-                      } else {
-                        setStatusMessage({
-                          type: "error",
-                          text: json?.error?.message || "No se pudo guardar el mini mapa.",
-                        });
-                      }
-                    } catch {
-                      setStatusMessage({
-                        type: "error",
-                        text: "Error de conexión al guardar el mini mapa.",
-                      });
-                    } finally {
-                      setIsSavingFloorPlan(false);
-                    }
-                  }}
-                  className="bg-gradient-to-r from-amber-500 to-fuchsia-600 hover:from-amber-400 hover:to-fuchsia-500 text-white font-black text-xs px-5 py-2.5 rounded-xl flex items-center gap-2 shadow-lg"
-                >
-                  {isSavingFloorPlan ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Save className="w-4 h-4" />
-                  )}
-                  <span>{isSavingFloorPlan ? "Guardando..." : "Guardar Mini Mapa"}</span>
-                </Button>
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/10">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-black border ${
+                        floorPlanPublished
+                          ? "bg-emerald-500/15 border-emerald-400/50 text-emerald-300"
+                          : "bg-amber-500/15 border-amber-400/50 text-amber-300"
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      {floorPlanPublished
+                        ? "Publicado para reservas de clientes"
+                        : "Borrador (oculto a clientes)"}
+                    </span>
+                    {floorPlanPublished && floorPlanTenantSlug && (
+                      <a
+                        href={`/reservas/${floorPlanTenantSlug}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-purple-500/15 hover:bg-purple-500/25 border border-purple-400/40 text-purple-200 text-[11px] font-bold transition"
+                      >
+                        <ExternalLink className="w-3 h-3" />
+                        Ver mapa como cliente
+                      </a>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-400">
+                    Edita cada sector, la cantidad de sillas por mesa o capacidad de cada camarote y presiona <strong className="text-amber-300">Guardar y Publicar</strong> para habilitarlo al instante.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isSavingFloorPlan}
+                    onClick={() => handleSaveFloorPlan(false)}
+                    className="border-slate-600 text-slate-200 hover:bg-slate-800 text-xs font-bold px-4 py-2.5 rounded-xl"
+                  >
+                    Guardar Borrador
+                  </Button>
+
+                  <Button
+                    type="button"
+                    variant="primary"
+                    disabled={isSavingFloorPlan}
+                    onClick={() => handleSaveFloorPlan(true)}
+                    className="bg-gradient-to-r from-amber-500 to-fuchsia-600 hover:from-amber-400 hover:to-fuchsia-500 text-white font-black text-xs px-5 py-2.5 rounded-xl flex items-center gap-2 shadow-lg"
+                  >
+                    {isSavingFloorPlan ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Save className="w-4 h-4" />
+                    )}
+                    <span>
+                      {isSavingFloorPlan ? "Publicando..." : "Guardar y Publicar Mapa"}
+                    </span>
+                  </Button>
+                </div>
               </div>
             </>
           )}

@@ -1114,3 +1114,26 @@ html.light:not(:has([data-display="tv"])) [data-surface="dark"] input::placehold
 html.light:not(:has([data-display="tv"])) [data-surface="dark"] .hero-input-icon {
   color: #475569 !important;
 }
+
+/* Canvas arquitectónico del Mini Mapa de Mesas & Camarotes (siempre plano nocturno nítido) */
+html.light:not(:has([data-display="tv"])) [data-surface="dark"].floorplan-dark-canvas {
+  background-color: #090912 !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+  color: #f8fafc !important;
+  box-shadow: 0 18px 42px -12px rgba(15, 23, 42, 0.28) !important;
+}
+
+html.light:not(:has([data-display="tv"])) [data-surface="dark"].floorplan-dark-canvas .floorplan-empty-pill {
+  background-color: rgba(9, 9, 18, 0.88) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #e2e8f0 !important;
+}
+
+html.light:not(:has([data-display="tv"])) [data-surface="dark"].floorplan-dark-canvas [class*="text-fuchsia-100"],
+html.light:not(:has([data-display="tv"])) [data-surface="dark"].floorplan-dark-canvas [class*="text-violet-200"] {
+  color: #f5d0fe !important;
+}
+
+html.light:not(:has([data-display="tv"])) [data-surface="dark"].floorplan-dark-canvas .floorplan-table-node {
+  color: #ffffff !important;
+}

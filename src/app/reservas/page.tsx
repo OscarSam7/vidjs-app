@@ -854,7 +854,9 @@ function ReservasClientContent() {
             </div>
 
             {/* Step 1.3: Mini Mapa Interactivo de Mesas & Camarotes Disponibles */}
-            {venue && (venue.tables?.length || 0) > 0 && (
+            {venue &&
+              venue.floorPlan?.published !== false &&
+              (venue.tables?.length || 0) > 0 && (
               <div className="bg-[#0F1E36] border border-[#263858] rounded-2xl p-5 sm:p-6 space-y-4 shadow-xl">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-3">
